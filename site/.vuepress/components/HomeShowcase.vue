@@ -17,7 +17,7 @@
             Vectorac 把技术变成真正可用、好用的产品。
           </p>
           <div class="hero-actions">
-            <a class="button button-primary" href="#products">
+            <a class="button button-primary" href="#products" @click.prevent="scrollToSection('products')">
               探索产品
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m-4-4 4 4-4 4" /></svg>
             </a>
@@ -107,7 +107,7 @@
         </div>
       </div>
 
-      <a class="scroll-cue" href="#capabilities" aria-label="向下了解核心能力">
+      <a class="scroll-cue" href="#capabilities" aria-label="向下了解核心能力" @click.prevent="scrollToSection('capabilities')">
         <span>SCROLL TO EXPLORE</span><i></i>
       </a>
     </section>
@@ -404,6 +404,14 @@ export default {
         this.updateHomeNavbar()
       }, { threshold: 0.02 })
       this.heroObserver.observe(hero)
+    },
+    scrollToSection (id) {
+      const target = document.getElementById(id)
+      if (!target) return
+      window.scrollTo({
+        top: target.getBoundingClientRect().top + window.pageYOffset,
+        behavior: this.reducedMotion ? 'instant' : 'smooth'
+      })
     },
     handlePointerMove (event) {
       if (this.reducedMotion || this.isPaused || !this.pointerQuery.matches) return
