@@ -29,8 +29,9 @@ test('fishing waits for a bite, handles missing the window and rewards controlle
   assert.equal(stepFishing(early,early.biteAt,.016,false),'bite');
   assert.equal(stepFishing(early,early.endAt,.016,false),'missed');
   for (const roll of [.1,.65,.86,.97]) {
-    const reel=(alwaysHolding) => {
+    const reel=(alwaysHolding,input) => {
       const line=castLine(0,()=>roll);
+      line.reelInput=input;
       assert.equal(stepFishing(line,line.biteAt,.016,false),'bite');
       assert.equal(hookFish(line,line.biteAt+100),'hooked');
       let result='reel', min=1, max=0;
@@ -43,7 +44,8 @@ test('fishing waits for a bite, handles missing the window and rewards controlle
       assert.ok(max-min>.25);
       return result;
     };
-    assert.equal(reel(true),'snapped','holding without release fails for every species');
+    assert.equal(reel(true,'touch'),'snapped','touch holding without release fails for every species');
+    assert.equal(reel(true,'desktop'),roll<.8?'landed':'snapped','mouse holds land common fish, but stronger fish require release');
     assert.equal(reel(false),'landed','releasing on each surge lands every species');
   }
 });

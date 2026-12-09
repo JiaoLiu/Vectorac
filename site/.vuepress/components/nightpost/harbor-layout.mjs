@@ -1,4 +1,4 @@
-import { FISH_TENSION_WARNING, castLine, fishSpecies, hookFish, stepFishing } from './harbor-activities.mjs';
+import { FISH_TENSION_WARNING, castLine, fishSpecies, hookFish, requiresRelease, stepFishing } from './harbor-activities.mjs';
 
 export const stops = [
   { route: '灯市', icon: '灯', x: -5.1, z: -.7, y: 1.35, color: '#ffc785', resident:'猫掌柜', voice:'夜市还开着。你找的是哪封信的主人？' },
@@ -41,8 +41,10 @@ export function harborMarkup() {
     <aside class="fish-panel" hidden aria-label="归潮钓鱼">
       <button class="fish-close" data-harbor-mode="roam" aria-label="退出钓鱼">×</button>
       <strong>归潮垂钓 <small></small></strong><p role="status"></p>
-      <div class="fish-meters" hidden data-danger="false"><span>鱼线张力</span><div class="fish-gauge" role="meter" aria-label="鱼线张力" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
-        <span>收线进度</span><div class="fish-gauge" role="progressbar" aria-label="收线进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div></div>
+      <div class="fish-meters" hidden data-danger="false">
+        <span>收线进度 <b class="fish-percent" aria-hidden="true">0%</b></span><div class="fish-gauge" role="progressbar" aria-label="收线进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+        <span>鱼线张力</span><div class="fish-gauge" role="meter" aria-label="鱼线张力" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+      </div>
       <button data-fish-action>抛竿</button><button data-fish-book aria-expanded="false">鱼册</button><ul hidden></ul>
     </aside>
     <div class="harbor-receipt" aria-hidden="true" hidden><strong></strong><span></span></div>
@@ -99,6 +101,7 @@ export function mountHarbor(root, { getFish, caught }) {
   const fishPanel=root.querySelector('.fish-panel'), fishButton=fishPanel.querySelector('[data-fish-action]');
   const fishHint=fishPanel.querySelector('p'), fishMeters=fishPanel.querySelector('.fish-meters');
   const tensionBar=fishMeters.querySelector('[role=meter]'), reelBar=fishMeters.querySelector('[role=progressbar]');
+  const fishPercent=fishMeters.querySelector('.fish-percent');
   const fishBook=fishPanel.querySelector('ul');
   const discovered=new Set();
   try {
@@ -269,17 +272,19 @@ export function mountHarbor(root, { getFish, caught }) {
     scene?.fish('ready',elapsed);
   }
   function updateGauge(element,value) {
-    const percent=Math.round(Math.min(1,value)*100);
+    const percent=element===reelBar ? Math.floor(Math.min(1,value)*100) : Math.round(Math.min(1,value)*100);
     const label=String(percent);
     if(element.getAttribute('aria-valuenow')===label) return;
     element.setAttribute('aria-valuenow',label);
     element.style.setProperty('--fill',String(percent/100));
+    if(element===reelBar) fishPercent.textContent=label+'%';
   }
   function fishTick(now) {
     if(!cast || document.hidden || activity!=='fish') { fishFrame=0;return; }
     const phase=cast.phase, step=stepFishing(cast,now,Math.min(.067,(now-fishLast)/1000),holding);
     fishLast=now;
     if(step==='landed') {
+      updateGauge(reelBar,1);
       const {id,name}=cast.fish;
       resetFish();
       const reward=caught(id,fishHint);
@@ -296,7 +301,8 @@ export function mountHarbor(root, { getFish, caught }) {
       updateGauge(reelBar,cast.progress);
       const danger=cast.pulling || cast.tension>FISH_TENSION_WARNING;
       fishMeters.dataset.danger=String(danger);
-      const hint=danger?'鱼在挣扎！先松手，等张力条变绿。':'现在可以按住收线。变黄就松手。';
+      const hint=danger?'鱼在挣扎！先松手，等张力条变绿。':
+        requiresRelease(cast)?'现在可以按住收线。张力变黄就松手。':'按住收线，进度满了就能上鱼。';
       if(hint!==fishHint.textContent) fishHint.textContent=hint;
     }
     fishFrame=requestAnimationFrame(fishTick);
@@ -397,13 +403,14 @@ export function mountHarbor(root, { getFish, caught }) {
     reelPress=cast?.phase==='reel';
     if(!reelPress) return;
     event.preventDefault();
+    cast.reelInput=event.pointerType==='mouse'?'desktop':'touch';
     holding=true;fishButton.setPointerCapture(event.pointerId);
   },options);
   for(const name of ['pointerup','pointercancel','lostpointercapture','blur']) fishButton.addEventListener(name,()=>{holding=false;},options);
   fishButton.addEventListener('keydown',event=>{
     if(event.key!==' ' && event.key!=='Enter') return;
     if(!event.repeat) reelPress=false;
-    if(cast?.phase==='reel') { event.preventDefault();holding=true;reelPress=true; }
+    if(cast?.phase==='reel') { event.preventDefault();cast.reelInput='desktop';holding=true;reelPress=true; }
   },options);
   fishButton.addEventListener('keyup',event=>{
     if(reelPress && (event.key===' ' || event.key==='Enter')) event.preventDefault();

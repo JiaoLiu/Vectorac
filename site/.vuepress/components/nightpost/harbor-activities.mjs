@@ -22,6 +22,10 @@ export function hookFish(line, now) {
   return 'hooked';
 }
 
+// Touch players need to react on every fish. Mouse and keyboard retain
+// forgiving reeling for the two common species, even on a touch-capable PC.
+export const requiresRelease = line => line.fish.fight >= .6 || line.reelInput !== 'desktop';
+
 export function stepFishing(line, now, dt, holding) {
   if(line.phase==='wait' && now>=line.biteAt) {
     line.phase='bite';
@@ -29,13 +33,13 @@ export function stepFishing(line, now, dt, holding) {
   } else if(line.phase==='bite' && now>=line.endAt) return 'missed';
   if(line.phase!=='reel') return line.phase;
   const t=(now-line.started)/1000;
-  // Even the smallest fish surges before it can be landed. Release on yellow,
-  // then reel again after the pull subsides; larger fish pull harder and longer.
+  // Larger fish pull harder and longer; common desktop catches stay below yellow.
   const phase=t<.85 ? -1 : (t-.85)%(2.65-line.fish.fight*.35);
   const surge=.94+line.fish.fight*.24;
   const pulse=Math.max(0,Math.min(1,phase/.15,(surge-phase)/.18));
-  line.pulling=phase>=0 && phase<surge;
-  const target=(holding ? .56 : .20)+pulse*(.37+line.fish.fight*.15);
+  const strict=requiresRelease(line);
+  line.pulling=strict && phase>=0 && phase<surge;
+  const target=(holding ? .56 : .20)+pulse*(strict ? .37+line.fish.fight*.15 : .08+line.fish.fight*.15);
   line.tension+=(target-line.tension)*(1-Math.exp(-dt*8));
   if(line.tension>FISH_TENSION_LIMIT) line.strain+=dt;
   else line.strain=Math.max(0,line.strain-dt*2);

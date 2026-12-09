@@ -22,7 +22,7 @@
     "test:doudizhu": "node --test scripts/test-doudizhu.mjs",
     "test:balatro": "node --test scripts/test-balatro.mjs",
     "test:nightpost": "node --test scripts/test-nightpost.mjs",
-    "test:nightpost:browser": "node scripts/nightpost-build.mjs && node scripts/test-nightpost-browser.mjs",
+    "test:nightpost:browser": "node scripts/nightpost-build.mjs && node scripts/test-nightpost-browser.mjs && node scripts/test-nightpost-desktop-fishing.mjs",
     "build:slime-worker": "node scripts/build-slime-worker.js",
     "predev": "npm run build:slime-worker",
     "dev": "NODE_OPTIONS=--openssl-legacy-provider vuepress dev site --open --host \"localhost\"",
