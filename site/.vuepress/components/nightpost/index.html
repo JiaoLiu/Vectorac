@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101919">
+  <title>夜航邮局 · 山海夜邮</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/blogs/other/games.html" aria-label="返回游戏列表"><span class="brand-seal">郵</span><span>夜航邮局<small>← 游戏列表</small></span></a>
+    <nav aria-label="邮局区域">
+      <button data-view="desk" aria-current="page">拆包桌</button>
+      <button data-view="jobs">登岛</button>
+      <button data-view="album">收藏册</button>
+    </nav>
+    <div class="tools"><button id="music" aria-pressed="false">音乐 关</button><button id="sound" aria-pressed="true">音效 开</button><span class="wallet"><i aria-hidden="true">✦</i> <b id="stamps">50</b><span> 邮票</span></span></div>
+  </header>
+  <main id="main"></main>
+  <footer><span>山海夜邮 · 第 01 季</span><span>交互样片 · 存档仅保存在本机浏览器</span><a href="/blogs/other/games.html">返回游戏大厅 ↗</a></footer>
+  <dialog id="inspection" aria-label="卡牌详情"><div class="inspect-content"></div></dialog>
+  <dialog id="showcase" aria-label="高级卡三维展示"></dialog>
+  <div class="announcer" id="announcer" role="status" aria-live="polite"></div>
+</body>
+</html>

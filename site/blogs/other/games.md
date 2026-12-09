@@ -160,6 +160,15 @@
 
 <div class="game-grid">
 
+  <a href="/games/nightpost/#island" class="game-card">
+    <div class="game-card-cover"><img src="/img/games/thumbs/nightpost.webp?v=6c399979f20b" alt="月光下，背着灯火邮局的云鲸飞过山海" loading="lazy"></div>
+    <div class="game-card-body">
+      <div class="game-card-title">夜航邮局</div>
+      <div class="game-card-desc">3D 夜港投递 · 亲手撕封拆卡 · 六条邮路、372 个收藏版本</div>
+      <span class="game-card-btn">进入邮局</span>
+    </div>
+  </a>
+
   <a href="/blogs/other/flower_wardrobe.html" class="game-card">
     <div class="game-card-cover"><img src="/img/games/thumbs/dressup.webp?v=9dde11788cbb" alt="花间衣橱：精美蕾丝裙装与温柔的换装时光" loading="lazy"></div>
     <div class="game-card-body">
