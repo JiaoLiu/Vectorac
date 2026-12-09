@@ -1,8 +1,8 @@
 export const fishSpecies = [
-  { id:'silver', name:'银鳞鲹', weight:50, fight:.2, stamps:10 },
-  { id:'amber', name:'金纹鯛', weight:30, fight:.4, stamps:15 },
-  { id:'jade', name:'翡翠花鲈', weight:14, fight:.6, stamps:25 },
-  { id:'moon', name:'月尾魟', weight:6, fight:.82, stamps:40 },
+  { id:'silver', name:'银鳞鲹', weight:50, fight:.2, stamps:60 },
+  { id:'amber', name:'金纹鯛', weight:30, fight:.4, stamps:80 },
+  { id:'jade', name:'翡翠花鲈', weight:14, fight:.6, stamps:110 },
+  { id:'moon', name:'月尾魟', weight:6, fight:.82, stamps:150 },
 ];
 
 export function castLine(now, random=Math.random) {

@@ -11,10 +11,12 @@ test('landed fish give the matching stamps and retain previous fish without retr
   assert.deepEqual(start.fish,{silver:2});
   assert.equal(start.stamps,50);
   assert.equal(recordCatch(start,'unknown'),null);
+  const deliveryReward=deliver(start,'云驿').stamps-start.stamps;
   let state=start;
-  for(const [id,reward] of [['silver',10],['amber',15],['jade',25],['moon',40]]) {
+  for(const [id,reward] of [['silver',60],['amber',80],['jade',110],['moon',150]]) {
     const next=recordCatch(state,id);
     assert.equal(next.stamps-state.stamps,reward);
+    assert.ok(reward>deliveryReward);
     state=next;
   }
   assert.deepEqual(loadState(JSON.stringify(state)),state);
