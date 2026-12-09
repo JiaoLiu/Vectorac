@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { cards, cardById, harborRoutes, jobs, parallelPrints, routes } from '../site/.vuepress/components/nightpost/catalog.mjs';
 import { FINALE_ODDS, collectPack, deliver, finaleBand, initialState, isCollected, loadState, markRevealed, openPack, readFishCounts, recordCatch } from '../site/.vuepress/components/nightpost/rules.mjs';
-import { castLine, hookFish, stepFishing } from '../site/.vuepress/components/nightpost/harbor-activities.mjs';
+import { FISH_TENSION_WARNING, castLine, hookFish, stepFishing } from '../site/.vuepress/components/nightpost/harbor-activities.mjs';
 
 test('landed fish give the matching stamps and retain previous fish without retroactive rewards', () => {
   const start={ ...initialState(), fish:readFishCounts('{"silver":2,"bad":99,"jade":-1}') };
@@ -28,24 +28,29 @@ test('fishing waits for a bite, handles missing the window and rewards controlle
   assert.equal(hookFish(early,200),'early');
   assert.equal(stepFishing(early,early.biteAt,.016,false),'bite');
   assert.equal(stepFishing(early,early.endAt,.016,false),'missed');
-  const line=castLine(0,()=>0);
-  assert.equal(stepFishing(line,line.biteAt,.016,false),'bite');
-  assert.equal(hookFish(line,line.biteAt+100),'hooked');
-  let result='reel';
-  for(let i=1;i<250 && result==='reel';i++) result=stepFishing(line,line.started+i*20,.02,true);
-  assert.equal(result,'landed');
-  const ray=castLine(0,()=>.997);
-  assert.equal(ray.fish.id,'moon');
-  stepFishing(ray,ray.biteAt,.016,false);
-  assert.equal(hookFish(ray,ray.biteAt+120),'hooked');
-  result='reel';
-  for(let i=1;i<300 && result==='reel';i++) result=stepFishing(ray,ray.started+i*20,.02,true);
-  assert.equal(result,'snapped');
+  for (const roll of [.1,.65,.86,.97]) {
+    const reel=(alwaysHolding) => {
+      const line=castLine(0,()=>roll);
+      assert.equal(stepFishing(line,line.biteAt,.016,false),'bite');
+      assert.equal(hookFish(line,line.biteAt+100),'hooked');
+      let result='reel', min=1, max=0;
+      for(let i=1;i<1100 && result==='reel';i++) {
+        const holding=alwaysHolding || (!line.pulling && line.tension<=FISH_TENSION_WARNING);
+        result=stepFishing(line,line.started+i*20,.02,holding);
+        min=Math.min(min,line.tension);
+        max=Math.max(max,line.tension);
+      }
+      assert.ok(max-min>.25);
+      return result;
+    };
+    assert.equal(reel(true),'snapped','holding without release fails for every species');
+    assert.equal(reel(false),'landed','releasing on each surge lands every species');
+  }
 });
 
 test('reading the right postal clue earns the missing 50 stamps', () => {
   const start = initialState();
-  assert.equal(openPack(start, '云驿'), null);
+  assert.equal(openPack(start), null);
   assert.equal(deliver(start, '灯市'), null);
   const sent = deliver(start, '云驿');
   assert.equal(sent.stamps, 100);
@@ -67,11 +72,14 @@ test('all 15 letters have unique clues and resolve at the three physical docks',
   assert.ok(deliver(state, jobs[0].destination));
 });
 
-test('first pack fixes the sample sequence, saves receipt, prevents a second charge', () => {
-  const s = openPack(deliver(initialState(), '云驿'), '云驿');
+test('first pack draws from the same mixed pool, saves receipt and prevents a second charge', () => {
+  const values=[0,.58,.8,.44,.996,0];
+  const s = openPack(deliver(initialState(), '云驿'), () => values.shift());
   assert.equal(s.stamps, 0);
-  assert.deepEqual(s.pending.items.map(item => item.id), ['LM-01', 'CY-02', 'LM-03', 'CY-05-S', 'HR-01']);
-  assert.equal(openPack({ ...s, stamps: 200 }, '云驿'), null);
+  assert.equal(s.pending.items.length, 5);
+  assert.ok(new Set(s.pending.items.map(item=>cardById[item.id].route)).size>=3);
+  assert.equal(cardById[s.pending.items.at(-1).id].tier,'HR');
+  assert.equal(openPack({ ...s, stamps: 200 }), null);
   assert.deepEqual(loadState(JSON.stringify(s)), s);
   assert.equal(markRevealed(s, 0), s);
   const showing = markRevealed({ ...s, pending: { ...s.pending, torn: true } }, 0);
@@ -80,18 +88,15 @@ test('first pack fixes the sample sequence, saves receipt, prevents a second cha
   assert.equal(markRevealed(showing, 5), showing);
 });
 
-test('random packs honor the route slot and keep rarity separate from finish', () => {
-  for (const route of routes) {
+test('mixed packs keep unique cards and separate rarity from finish', () => {
     for (const roll of [0, .5, .76, .875, .89, .94, .99, .998, .9999]) {
-      const s = openPack({ ...initialState(), stamps: 100, opened: 1 }, route, () => roll);
+      const s = openPack({ ...initialState(), stamps: 100, opened: 1 }, () => roll);
       const pack = s.pending.items.map(item => cardById[item.id]);
       assert.equal(new Set(pack.map(card => card.id)).size, 5);
       assert.ok(pack.slice(0, 4).every(card => card.print === '原版'));
-      assert.equal(pack[3].route, route);
       assert.equal(pack[4].print === '原版', roll < .75);
       if (roll === .9999) assert.equal(pack[4].tier, 'UR');
     }
-  }
   assert.equal(cardById['CY-05-S'].tier, cardById['CY-05-B'].tier);
   assert.equal(cardById['CY-05'].art, cardById['CY-05-B'].art);
   assert.notEqual(cardById['HR-01'].art, cardById['CY-05'].art);
@@ -105,7 +110,7 @@ test('all 10,000 tickets match the published per-pack odds, with no extra rare s
     const ticket = (i + .5) / 10000;
     const band = finaleBand(ticket);
     const values = [.18, .65, .32, .93, ticket, (i % 7) / 7];
-    const s = openPack(state, routes[i % routes.length], () => values.shift());
+    const s = openPack(state, () => values.shift());
     const card = cardById[s.pending.items[4].id];
     const actual = card.print === '原版' ? 'base' : parallelPrints.has(card.print) ? card.print : card.tier;
     assert.equal(actual, band);
@@ -135,7 +140,8 @@ test('the expanded catalog retains old IDs and has original artwork for every no
     assert.equal(cardById[card.subject].art, card.art);
     assert.equal(cardById[card.subject].tier, card.tier);
   }
-  const legacy = openPack(deliver(initialState(), '云驿'), '云驿');
+  const legacy = { ...initialState(), opened:1, pending:{ demo:true,torn:false,flipped:[],
+    items:['LM-01','CY-02','LM-03','CY-05-S','HR-01'].map(id=>({id,fresh:true,wax:0})) } };
   assert.deepEqual(loadState(JSON.stringify(legacy)), legacy);
 });
 
@@ -147,33 +153,29 @@ test('every unique artwork is a WebP within the shared download size budget', as
   assert.ok(images.reduce((size, image) => size + image.length, 0) < 13 * 1024 * 1024);
 });
 
-test('each route can draw all its portraits without altering the rare band odds', () => {
+test('the shared pool can draw every base card and every route without a selector', () => {
   const portraits = cards.filter(card => card.collection === '夜邮人物志');
   assert.equal(new Set(portraits.map(card => card.art)).size, 83);
-  const state = { ...initialState(), stamps: 100, opened: 1 };
-  for (const route of routes) {
-    const originals = cards.filter(card => card.route === route && card.print === '原版');
-    const seen = new Set();
-    for (let i = 0; i < originals.length; i++) {
-      const roll = (i + .5) / originals.length;
-      const pack = openPack(state, route, () => roll);
-      const guaranteed = cardById[pack.pending.items[3].id];
-      if (guaranteed.collection) seen.add(guaranteed.id);
-    }
-    assert.equal(seen.size, originals.filter(card => card.collection).length);
-    assert.ok(seen.size >= 5);
+  const state = { ...initialState(), stamps:100 };
+  const bases = cards.filter(card => card.print === '原版');
+  const seen = new Set();
+  for (let i=0;i<bases.length;i++) {
+    seen.add(openPack(state, () => (i+.5)/bases.length).pending.items[0].id);
   }
+  assert.equal(seen.size,bases.length);
+  assert.deepEqual(new Set([...seen].map(id=>cardById[id].route)),new Set(routes));
 });
 
 test('a fresh card stays hidden until flipped; an older copy never becomes locked again', () => {
   const start = { ...initialState(), stamps: 200, owned: { 'LM-01': 1 } };
-  const ordered = openPack(start, '云驿');
+  const rolls=[0,.58,.8,.44,.996,0];
+  const ordered = openPack(start, () => rolls.shift());
   assert.equal(isCollected(ordered, 'LM-01'), true);
   assert.equal(isCollected(ordered, 'HR-01'), false);
   const torn = { ...ordered, pending: { ...ordered.pending, torn: true } };
   const one = markRevealed(torn, 4);
   assert.equal(isCollected(one, 'HR-01'), true);
-  assert.equal(isCollected(one, 'CY-02'), false);
+  assert.equal(isCollected(one, ordered.pending.items[1].id), false);
   assert.equal(collectPack(one), null);
   let shown = one;
   for (const index of [0, 1, 2, 3]) shown = markRevealed(shown, index);
@@ -181,7 +183,7 @@ test('a fresh card stays hidden until flipped; an older copy never becomes locke
   assert.equal(collected.pending, null);
   assert.deepEqual(collected.owned, ordered.owned);
   assert.equal(collected.stamps, 100);
-  const again = openPack(collected, '灯市', () => .5);
+  const again = openPack(collected, () => .5);
   assert.equal(again.stamps, 0);
   assert.equal(again.opened, 2);
   assert.deepEqual(loadState(JSON.stringify(again)), again);
@@ -189,7 +191,7 @@ test('a fresh card stays hidden until flipped; an older copy never becomes locke
 
 test('known duplicates accumulate counts and wax exactly once', () => {
   const known = Object.fromEntries(cards.map(({ id }) => [id, 1]));
-  const s = openPack({ ...initialState(), stamps: 100, opened: 1, owned: known }, '归潮', () => 0);
+  const s = openPack({ ...initialState(), stamps: 100, opened: 1, owned: known }, () => 0);
   assert.equal(s.pending.items.length, 5);
   assert.ok(s.pending.items.every(item => !item.fresh && s.owned[item.id] === 2));
   assert.equal(s.wax, 5);

@@ -194,7 +194,8 @@ footer a { color: var(--gold); }
 .desk-notice:empty { margin: 0; }
 .order .desk-notice { margin: 7px 0 0; text-align: left; }
 .order .desk-notice:empty { margin: 0; }
-.ready-controls > .route-picker { justify-content: center; }
+.desk-feedback [data-earn-stamps]:not([hidden]) { margin-top: 8px; min-height: 44px; }
+.desk-feedback [data-earn-stamps][hidden] { display: none; }
 .ready-desk .pack-odds { margin: 10px auto 0; max-width: 520px; }
 .deal { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: clamp(8px,1.4vw,16px); width: min(100%, 940px); padding: clamp(14px,3vw,26px); }
 .slot { position: relative; min-width: 0; }
@@ -327,13 +328,16 @@ body[data-nightpost-view=jobs] main { padding: 0; min-height: 0; }
   box-shadow: 0 14px 34px #102b5660; border-radius: 11px; border: 1px solid #e0c799;
 }
 .harbor-person p,.fish-panel p { font-size: 13px; margin: 5px 0 8px; }
-.fish-panel { bottom: max(72px,calc(env(safe-area-inset-bottom) + 58px)); }
+.fish-panel { bottom: max(72px,calc(env(safe-area-inset-bottom) + 58px)); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .fish-panel small { margin-left: 5px; opacity: .7; }
 .fish-panel [data-fish-action],.harbor-person [data-handover] { color: #fff5dd; background: #31575a; touch-action: none; }
 .fish-panel[data-phase=bite] [data-fish-action] { background: #b4543a; }
 .fish-panel ul { padding-left: 16px; margin: 5px 0 0; columns: 2; font-size: 12px; }
 .fish-meters:not([hidden]) { display: grid; grid-template-columns: auto 1fr; align-items:center; gap: 2px 7px; margin: 5px 0 8px; font-size: 12px; }
-.fish-meters :is(meter, progress) { width: 100%; accent-color: #42917a; }
+.fish-gauge { position: relative; min-width: 0; height: 10px; overflow: hidden; border: 1px solid #637573; border-radius: 10px; background: #162624; }
+.fish-gauge i { display: block; width: 100%; height: 100%; transform: scaleX(var(--fill,0)); transform-origin: left; background: #76d4ae; }
+.fish-gauge[role=progressbar] i { background: #ecce88; }
+.fish-meters[data-danger=true] [role=meter] i { background: #ffc370; }
 @media (max-width: 700px) and (orientation: portrait) {
   body[data-nightpost-view=jobs] > .top { padding-bottom: 5px; }
   .harbor-tools { top: max(107px,calc(env(safe-area-inset-top) + 103px)); }

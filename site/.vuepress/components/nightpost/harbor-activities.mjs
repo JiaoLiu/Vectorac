@@ -5,6 +5,9 @@ export const fishSpecies = [
   { id:'moon', name:'月尾魟', weight:6, fight:.82, stamps:150 },
 ];
 
+export const FISH_TENSION_WARNING = .74;
+const FISH_TENSION_LIMIT = .82;
+
 export function castLine(now, random=Math.random) {
   let roll=random()*100;
   const fish=fishSpecies.find(species=>(roll-=species.weight)<0) || fishSpecies[0];
@@ -26,14 +29,19 @@ export function stepFishing(line, now, dt, holding) {
   } else if(line.phase==='bite' && now>=line.endAt) return 'missed';
   if(line.phase!=='reel') return line.phase;
   const t=(now-line.started)/1000;
-  const pull=Math.max(0,Math.sin(t*2.9))**3*line.fish.fight;
-  const target=(holding?.67:.23)+pull*.54;
-  line.tension+=(target-line.tension)*(1-Math.exp(-dt*6));
-  if(line.tension>.82) line.strain+=dt;
+  // Even the smallest fish surges before it can be landed. Release on yellow,
+  // then reel again after the pull subsides; larger fish pull harder and longer.
+  const phase=t<.85 ? -1 : (t-.85)%(2.65-line.fish.fight*.35);
+  const surge=.94+line.fish.fight*.24;
+  const pulse=Math.max(0,Math.min(1,phase/.15,(surge-phase)/.18));
+  line.pulling=phase>=0 && phase<surge;
+  const target=(holding ? .56 : .20)+pulse*(.37+line.fish.fight*.15);
+  line.tension+=(target-line.tension)*(1-Math.exp(-dt*8));
+  if(line.tension>FISH_TENSION_LIMIT) line.strain+=dt;
   else line.strain=Math.max(0,line.strain-dt*2);
-  if(line.strain>=.53) return 'snapped';
-  if(holding && line.tension>=.33 && line.tension<=.82) line.progress+=dt/(2.25+line.fish.fight*2);
-  else if(!holding) line.progress=Math.max(0,line.progress-dt*.07);
+  if(line.strain>=.45) return 'snapped';
+  if(holding && !line.pulling && line.tension>=.33 && line.tension<=FISH_TENSION_WARNING)
+    line.progress+=dt/(2.25+line.fish.fight*2);
   if(line.progress>=1) return 'landed';
   return t>21?'missed':'reel';
 }

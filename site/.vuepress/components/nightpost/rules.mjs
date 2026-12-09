@@ -1,11 +1,9 @@
-import { cards, cardById, jobs, routes } from './catalog.mjs';
+import { cards, cardById, jobs } from './catalog.mjs';
 import { fishSpecies } from './harbor-activities.mjs';
 
 export const PRICE = 100;
 export const STORAGE_KEY = 'vectorac.nightpost.preview.v1';
 const base = cards.filter(card => card.print === '原版');
-const routePools = Object.fromEntries(routes.map(route => [route, base.filter(card => card.route === route)]));
-const showcase = ['LM-01', 'CY-02', 'LM-03', 'CY-05-S', 'HR-01'];
 // One finale slot per random pack. Relative weights are integer basis points.
 export const FINALE_ODDS = Object.freeze([
   Object.freeze({ key: 'base', label: '基础卡 N / R', weight: 7500 }),
@@ -63,18 +61,14 @@ export function deliver(state, destination) {
   return { ...state, stamps: state.stamps + 50, deliveries: state.deliveries + 1 };
 }
 
-export function openPack(state, route, random = Math.random) {
-  if (state.stamps < PRICE || state.pending || !routes.includes(route)) return null;
-  let ids = showcase;
-  if (state.opened > 0) {
-    const pick = pool => pool[Math.floor(random() * pool.length)];
-    const routeCard = pick(routePools[route]);
-    const pool = base.filter(card => card !== routeCard);
-    const ordinary = Array.from({ length: 3 }, () => pool.splice(Math.floor(random() * pool.length), 1)[0]);
-    const band = finaleBand(random());
-    const special = pick(band === 'base' ? pool : pools[band]);
-    ids = [...ordinary.map(card => card.id), routeCard.id, special.id];
-  }
+export function openPack(state, random = Math.random) {
+  if (state.stamps < PRICE || state.pending) return null;
+  const pick = pool => pool[Math.floor(random() * pool.length)];
+  const pool = [...base];
+  const ordinary = Array.from({ length: 4 }, () => pool.splice(Math.floor(random() * pool.length), 1)[0]);
+  const band = finaleBand(random());
+  const special = pick(band === 'base' ? pool : pools[band]);
+  const ids = [...ordinary.map(card => card.id), special.id];
   const owned = { ...state.owned };
   const items = ids.map(id => {
     const fresh = !Object.hasOwn(owned, id);
@@ -83,7 +77,7 @@ export function openPack(state, route, random = Math.random) {
   });
   return { ...state, stamps: state.stamps - PRICE, opened: state.opened + 1, owned,
     wax: state.wax + items.reduce((sum, item) => sum + item.wax, 0),
-    pending: { items, torn: false, flipped: [], demo: state.opened === 0 } };
+    pending: { items, torn: false, flipped: [] } };
 }
 
 export function markRevealed(state, index) {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile, rm } from 'node:fs/promises';
 import { openBrowser } from './browser-cdp.mjs';
+import { cardById } from '../site/.vuepress/components/nightpost/catalog.mjs';
 import { STORAGE_KEY } from '../site/.vuepress/components/nightpost/rules.mjs';
 
 const browser = await openBrowser({ name: 'nightpost', route: '/games/nightpost/', extraArgs: ['--enable-unsafe-swiftshader'] });
@@ -38,7 +39,11 @@ try {
   assert.deepEqual(coldArt.map(([name]) => name).sort(), ['cover-mobile.webp', 'nightpost-back-compact.webp']);
   assert.ok(coldArt.reduce((bytes, [, size]) => bytes + size, 0) < 70 * 1024);
   console.log('Cold mobile artwork: ' + coldArt.reduce((bytes, [, size]) => bytes + size, 0) + ' bytes; no card fronts.');
-  await tap('.hero button');
+  await tapAction('order');
+  assert.match(await evaluate('document.querySelector(".desk-notice").textContent'), /还差 50 张/);
+  await tap('[data-earn-stamps]');
+  await waitFor('document.querySelector(".letter") && !document.querySelector(".letter").hidden');
+  await tap('[data-harbor-mode="post"]');
   await waitFor('document.querySelector(".harbor").dataset.map === "live" && !!document.querySelector(".harbor canvas")');
   assert.equal(await evaluate('document.querySelectorAll(".harbor-pin").length'), 3);
   assert.equal(await evaluate('document.querySelectorAll(".destinations").length'), 0);
@@ -111,9 +116,27 @@ try {
   await tap('[data-fish-action]');
   await waitFor('document.querySelector(".fish-panel").dataset.phase === "reel"');
   const reel = await evaluate(`(() => { const r=document.querySelector('[data-fish-action]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
-  await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[reel]});
-  await waitFor(`JSON.parse(localStorage.getItem(${JSON.stringify(STORAGE_KEY)}))?.fish?.silver === 1`);
-  await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  assert.equal(await evaluate('getComputedStyle(document.querySelector(".fish-panel")).userSelect'), 'none');
+  assert.equal(await evaluate('document.querySelector("[data-fish-action]").dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true}))'), false);
+  const press = () => send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[reel]});
+  const release = () => send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await press();
+  await waitFor('Number(document.querySelector(".fish-gauge[role=progressbar]").getAttribute("aria-valuenow"))>5');
+  await waitFor('document.querySelector(".fish-meters").dataset.danger === "true"');
+  await waitFor('document.querySelector(".fish-panel p").textContent.includes("线绷断了")');
+  await release();
+  assert.equal(await balance(),'50');
+  assert.equal((await stored())?.fish?.silver,undefined);
+  await tap('[data-fish-action]');
+  await waitFor('document.querySelector(".fish-panel").dataset.phase === "bite"');
+  await tap('[data-fish-action]');
+  for (let i=0;i<6;i++) {
+    await press();
+    await waitFor('document.querySelector(".fish-meters").dataset.danger === "true" || document.querySelector(".fish-panel").dataset.phase === "ready"');
+    await release();
+    if(await evaluate('document.querySelector(".fish-panel").dataset.phase === "ready"')) break;
+    await waitFor('document.querySelector(".fish-meters").dataset.danger === "false"');
+  }
   assert.equal(await balance(),'110');
   assert.equal((await stored()).stamps, 110);
   assert.equal((await stored()).fish.silver, 1);
@@ -153,11 +176,14 @@ try {
   if (process.env.NIGHTPOST_REVIEW === '1') console.log(await browser.screenshot('harbor-desktop'));
   await viewport(390, 844);
   await tap('.jobs [data-scroll-pack]');
+  assert.equal(await evaluate('document.querySelectorAll("[data-route]").length'),0);
+  await evaluate('window.packRolls=[0,.58,.8,.44,.996,0]; Math.random=()=>window.packRolls.shift() ?? .5');
   await tapAction('order');
   await new Promise(r => setTimeout(r, 600));
   assert.equal(await balance(), '60');
   const before = await stored();
   assert.equal(before.pending.items.length, 5);
+  assert.ok(new Set(before.pending.items.map(item=>cardById[item.id].route)).size>=3);
   await navigate();
   await waitFor('!!document.querySelector(".tear-grip")');
   assert.deepEqual(await stored(), before);
@@ -227,7 +253,6 @@ try {
   await waitFor('document.querySelectorAll(".is-front").length === 5');
   assert.ok(await within());
   assert.equal(await evaluate('document.querySelectorAll(".tier-HR").length'), 1);
-  assert.equal(await evaluate('document.querySelectorAll(".finish-silver").length'), 1);
   assert.ok(await evaluate('[...document.querySelectorAll(".slot img")].every(img => img.complete && img.naturalWidth > 0)'));
   if (process.env.NIGHTPOST_REVIEW === '1') console.log(await browser.screenshot('revealed-portrait'));
   await viewport(844, 390);
@@ -239,6 +264,10 @@ try {
   assert.ok(await evaluate('document.querySelector(".desk-notice").textContent.includes("邮票不足")'));
   assert.equal((await stored()).pending.flipped.length, 5);
   assert.equal(await balance(), '60');
+  await tap('[data-earn-stamps]');
+  assert.ok(await evaluate('!document.querySelector(".letter").hidden'));
+  assert.equal((await stored()).pending.flipped.length,5);
+  await tap('nav [data-view="desk"]');
   await tapAction('finish');
   assert.ok(await evaluate('!!document.querySelector(".ready-desk") && !document.querySelector(".hero, .album")'));
   assert.equal((await stored()).pending, null);

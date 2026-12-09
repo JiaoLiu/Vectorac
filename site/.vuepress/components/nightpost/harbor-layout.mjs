@@ -1,4 +1,4 @@
-import { castLine, fishSpecies, hookFish, stepFishing } from './harbor-activities.mjs';
+import { FISH_TENSION_WARNING, castLine, fishSpecies, hookFish, stepFishing } from './harbor-activities.mjs';
 
 export const stops = [
   { route: '灯市', icon: '灯', x: -5.1, z: -.7, y: 1.35, color: '#ffc785', resident:'猫掌柜', voice:'夜市还开着。你找的是哪封信的主人？' },
@@ -41,8 +41,8 @@ export function harborMarkup() {
     <aside class="fish-panel" hidden aria-label="归潮钓鱼">
       <button class="fish-close" data-harbor-mode="roam" aria-label="退出钓鱼">×</button>
       <strong>归潮垂钓 <small></small></strong><p role="status"></p>
-      <div class="fish-meters" hidden><span>张力</span><meter min="0" max="1" low=".33" high=".82" optimum=".61" value="0"></meter>
-        <span>收线</span><progress max="1" value="0"></progress></div>
+      <div class="fish-meters" hidden data-danger="false"><span>鱼线张力</span><div class="fish-gauge" role="meter" aria-label="鱼线张力" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+        <span>收线进度</span><div class="fish-gauge" role="progressbar" aria-label="收线进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div></div>
       <button data-fish-action>抛竿</button><button data-fish-book aria-expanded="false">鱼册</button><ul hidden></ul>
     </aside>
     <div class="harbor-receipt" aria-hidden="true" hidden><strong></strong><span></span></div>
@@ -98,6 +98,7 @@ export function mountHarbor(root, { getFish, caught }) {
   const shell=root.closest('.jobs'), letter=shell.querySelector('.letter'), person=root.querySelector('.harbor-person');
   const fishPanel=root.querySelector('.fish-panel'), fishButton=fishPanel.querySelector('[data-fish-action]');
   const fishHint=fishPanel.querySelector('p'), fishMeters=fishPanel.querySelector('.fish-meters');
+  const tensionBar=fishMeters.querySelector('[role=meter]'), reelBar=fishMeters.querySelector('[role=progressbar]');
   const fishBook=fishPanel.querySelector('ul');
   const discovered=new Set();
   try {
@@ -264,8 +265,15 @@ export function mountHarbor(root, { getFish, caught }) {
   function resetFish(message) {
     cancelAnimationFrame(fishFrame);fishFrame=0;cast=null;holding=false;
     fishMeters.hidden=true;fishButton.textContent='抛竿';fishPanel.dataset.phase='ready';
-    fishHint.textContent=message || '等浮标冒出叹号再提竿。钓上鱼可得 10–40 邮票。';
+    fishHint.textContent=message || `等浮标冒出叹号再提竿。钓上鱼可得 ${fishSpecies[0].stamps}–${fishSpecies.at(-1).stamps} 邮票。`;
     scene?.fish('ready',elapsed);
+  }
+  function updateGauge(element,value) {
+    const percent=Math.round(Math.min(1,value)*100);
+    const label=String(percent);
+    if(element.getAttribute('aria-valuenow')===label) return;
+    element.setAttribute('aria-valuenow',label);
+    element.style.setProperty('--fill',String(percent/100));
   }
   function fishTick(now) {
     if(!cast || document.hidden || activity!=='fish') { fishFrame=0;return; }
@@ -284,9 +292,11 @@ export function mountHarbor(root, { getFish, caught }) {
       fishButton.textContent='提竿';scene?.fish('bite',elapsed);
     }
     if(step==='reel') {
-      fishMeters.querySelector('meter').value=cast.tension;
-      fishMeters.querySelector('progress').value=cast.progress;
-      const hint=cast.tension>.78?'线太紧，松手放一点线！':'按住收线，张力太高就松手。';
+      updateGauge(tensionBar,cast.tension);
+      updateGauge(reelBar,cast.progress);
+      const danger=cast.pulling || cast.tension>FISH_TENSION_WARNING;
+      fishMeters.dataset.danger=String(danger);
+      const hint=danger?'鱼在挣扎！先松手，等张力条变绿。':'现在可以按住收线。变黄就松手。';
       if(hint!==fishHint.textContent) fishHint.textContent=hint;
     }
     fishFrame=requestAnimationFrame(fishTick);
@@ -302,7 +312,8 @@ export function mountHarbor(root, { getFish, caught }) {
     if(cast.phase==='reel') return;
     const result=hookFish(cast,now);
     if(result!=='hooked') { resetFish(result==='early'?'收早了，看到叹号再提竿。':'鱼跑了，再抛一竿吧。');return; }
-    fishPanel.dataset.phase='reel';fishMeters.hidden=false;
+    fishPanel.dataset.phase='reel';fishMeters.hidden=false;fishMeters.dataset.danger='false';
+    updateGauge(tensionBar,cast.tension);updateGauge(reelBar,0);
     fishButton.textContent='按住收线';scene.fish('reel',elapsed);
   }
   function control(event) {
@@ -379,9 +390,13 @@ export function mountHarbor(root, { getFish, caught }) {
   }
   const events=new AbortController(), options={signal:events.signal};
   shell.addEventListener('click',control,options);
+  fishPanel.addEventListener('contextmenu',event=>event.preventDefault(),options);
+  fishPanel.addEventListener('selectstart',event=>event.preventDefault(),options);
   fishButton.addEventListener('pointerdown',event=>{
+    if(!event.isPrimary || event.button!==0) return;
     reelPress=cast?.phase==='reel';
     if(!reelPress) return;
+    event.preventDefault();
     holding=true;fishButton.setPointerCapture(event.pointerId);
   },options);
   for(const name of ['pointerup','pointercancel','lostpointercapture','blur']) fishButton.addEventListener(name,()=>{holding=false;},options);

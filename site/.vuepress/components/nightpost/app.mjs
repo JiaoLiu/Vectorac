@@ -47,8 +47,8 @@ if (!state.fish) {
 }
 const opensPeople = location.hash === '#people';
 let view = location.hash==='#island' ? 'jobs' : opensPeople ? 'album' : 'desk';
-let route = '云驿', filter = opensPeople ? 'people' : 'all', albumRoute = 'all', wrong = '', busy = false;
-let compactDesk = state.opened > 0, deskNotice = '', albumPage = 0;
+let filter = opensPeople ? 'people' : 'all', albumRoute = 'all', wrong = '', busy = false;
+let compactDesk = state.opened > 0, deskNotice = '', stampGuide = false, albumPage = 0;
 const ALBUM_PAGE_SIZE = 24;
 let harbor, delivery, rewardFx;
 const soundButton = document.querySelector('#sound');
@@ -100,14 +100,13 @@ function replay(id) {
   void showCard(cardById[id], true).finally(() => { busy = false; });
 }
 
-const notice = () => `<p class="desk-notice" role="status">${deskNotice}</p>`;
-const routePicker = () => `<div class="route-picker" aria-label="指定邮路">${routes.map(r =>
-  `<button data-route="${r}" aria-pressed="${r === route}">${r}</button>`).join('')}</div>`;
+const notice = () => `<div class="desk-feedback"><p class="desk-notice" role="status">${deskNotice}</p>
+  <button class="button outline" data-earn-stamps ${stampGuide ? '' : 'hidden'}>去岛上赚邮票 ↗</button></div>`;
+const stampShortage = (stamps, prefix = '') => `${prefix}邮票不足：还差 ${PRICE - stamps} 张。去岛上送信或钓鱼都能赚邮票。`;
 
 function desk() {
   if (state.pending) return packStage();
   if (compactDesk) return readyDesk();
-  const first = !state.opened;
   return `<section class="hero"><div class="hero-copy">
     <p class="eyebrow"><i></i> SEASON 01 / 山海夜邮</p>
     <h1>夜航邮局<span>夜里寄出的信，总有人收。</span></h1>
@@ -118,9 +117,8 @@ function desk() {
   <section class="desk-row" id="pack-order">
     <div class="order">
       <p class="eyebrow">01 <i></i> THE PACK TABLE</p>
-      <h2>${first ? '第一封夜邮包' : '兑换夜邮包'} <small>5 张 / 包</small></h2>
-      <p>${first ? '先拆一包入门夜邮；后续从正式卡池随机抽取。' : '3 张随机基础卡、1 张指定邮路基础卡、1 张压轴卡。压轴也可能是基础卡。'}</p>
-      ${first ? '' : routePicker()}
+      <h2>兑换夜邮包 <small>5 张 / 包</small></h2>
+      <p>全邮路混合，每包 4 张基础卡和 1 张压轴卡。压轴也可能是基础卡。</p>
       <button class="button amber" data-action="order">拿到卡包 <span>✦ ${PRICE}</span></button>
       ${notice()}
       ${odds()}
@@ -131,10 +129,9 @@ function desk() {
 
 function readyDesk() {
   return `<section class="opening ready-desk" id="pack-order">
-    ${title('01', 'NIGHT DELIVERY', '继续拆包', '选一条邮路，每包五张，用 100 邮票兑换。')}
+    ${title('01', 'NIGHT DELIVERY', '继续拆包', '全邮路混合，每包五张，用 100 邮票兑换。')}
     <div class="stage stage-paper ready-paper">${envelope(true)}</div>
     <div class="ready-controls">
-      ${routePicker()}
       <div class="stage-actions"><button class="button amber" data-action="order">再拆一包 <span>✦ ${PRICE}</span></button>
       <button class="button outline" data-view="album">查看收藏册</button></div>
       ${notice()}${odds()}
@@ -358,14 +355,21 @@ function orderPack(collectFirst = false) {
   const source = collectFirst ? collectPack(state) : state;
   if (!source) return;
   if (source.stamps < PRICE) {
-    deskNotice = `邮票不足：还差 ${PRICE - source.stamps} 张。`;
+    deskNotice = stampShortage(source.stamps);
+    stampGuide = true;
     const status = main.querySelector('.desk-notice');
     if (status) status.textContent = deskNotice;
+    const guide = main.querySelector('[data-earn-stamps]');
+    if (guide) {
+      guide.hidden = false;
+      guide.scrollIntoView({ block: 'nearest' });
+    }
     return;
   }
-  const next = openPack(source, route);
+  const next = openPack(source);
   if (!next) return;
   deskNotice = '';
+  stampGuide = false;
   compactDesk = true;
   persist(next);
   render();
@@ -494,7 +498,12 @@ document.addEventListener('click', event => {
     albumPage = 0;
     switchView('album');
   }
-  else if (d.route) { route = d.route; render(); }
+  else if (Object.hasOwn(d, 'earnStamps')) {
+    deskNotice = '';
+    stampGuide = false;
+    switchView('jobs');
+    main.querySelector('[data-harbor-mode="post"]')?.click();
+  }
   else if (d.filter) { filter = d.filter; albumPage = 0; render(); }
   else if (d.albumRoute) { albumRoute = d.albumRoute; albumPage = 0; render(); }
   else if (d.albumPage) {
@@ -525,7 +534,8 @@ document.addEventListener('click', event => {
   else if (d.action === 'finish') {
     const collected = collectPack(state);
     if (!collected) return;
-    deskNotice = state.stamps < PRICE ? `本包已收录。邮票不足：还差 ${PRICE - state.stamps} 张。` : '本包已收录。';
+    stampGuide = state.stamps < PRICE;
+    deskNotice = stampGuide ? stampShortage(state.stamps, '本包已收录。') : '本包已收录。';
     compactDesk = true;
     persist(collected);
     audio.play('seal');
