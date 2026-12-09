@@ -107,6 +107,7 @@ export function mountHarbor(root, { getFish, caught }) {
   let receiptPin, scene, frame=0, flight, closed=false, from=performance.now(), elapsed=0;
   let current=initial, heading=Math.PI, phase, onScreen=true, lastFrame=-Infinity;
   let makeScene, dusk=false, activity='roam', recipient, cast, holding=false, fishFrame=0, fishLast=0, walking;
+  let reelPress=false;
   const pointers=new Map();
 
   const coord = (x,y,z) => scene ? scene.project(x,y,z) : [
@@ -307,7 +308,11 @@ export function mountHarbor(root, { getFish, caught }) {
   function control(event) {
     const button=event.target.closest('button');
     if(!button) return;
-    if(button.hasAttribute('data-fish-action')) fishAction();
+    if(button.hasAttribute('data-fish-action')) {
+      // Release of the same hold may synthesize a click after the catch reset the control to “cast”.
+      if(reelPress) reelPress=false;
+      else fishAction();
+    }
     else if(button.hasAttribute('data-fish-book')) {
       fishBook.hidden=!fishBook.hidden;button.setAttribute('aria-expanded',String(!fishBook.hidden));
     } else if(button.hasAttribute('data-harbor-close')) { person.hidden=true;recipient=null; }
@@ -375,14 +380,20 @@ export function mountHarbor(root, { getFish, caught }) {
   const events=new AbortController(), options={signal:events.signal};
   shell.addEventListener('click',control,options);
   fishButton.addEventListener('pointerdown',event=>{
-    if(cast?.phase!=='reel') return;
+    reelPress=cast?.phase==='reel';
+    if(!reelPress) return;
     holding=true;fishButton.setPointerCapture(event.pointerId);
   },options);
   for(const name of ['pointerup','pointercancel','lostpointercapture','blur']) fishButton.addEventListener(name,()=>{holding=false;},options);
   fishButton.addEventListener('keydown',event=>{
-    if(cast?.phase==='reel' && (event.key===' ' || event.key==='Enter')) { event.preventDefault();holding=true; }
+    if(event.key!==' ' && event.key!=='Enter') return;
+    if(!event.repeat) reelPress=false;
+    if(cast?.phase==='reel') { event.preventDefault();holding=true;reelPress=true; }
   },options);
-  fishButton.addEventListener('keyup',()=>{holding=false;},options);
+  fishButton.addEventListener('keyup',event=>{
+    if(reelPress && (event.key===' ' || event.key==='Enter')) event.preventDefault();
+    holding=false;
+  },options);
   window.addEventListener('blur',()=>{holding=false;},options);
   document.addEventListener('keydown',event=>{
     if(event.key==='Escape') mode('roam');
