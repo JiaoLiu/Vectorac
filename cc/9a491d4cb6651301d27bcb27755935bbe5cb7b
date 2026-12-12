@@ -1,0 +1,470 @@
+scripts/test-nightpost-browser.mjs
+  ddff5bfae157ec3d 86-90,99-102,122-126,129-132,139-150,169-175,228-229
+  e6ba0016832b3544 71-85,91-92,155-156
+site/.vuepress/components/nightpost/harbor.mjs
+  bfcf2812a5394d1a 4-6,207-215,224-261,398-400,493-498,606-626,634,638,640-641,644-647,691-694,702-703,705,708,733-743,751-764,767-771,774-794,796,799,806-809,813-815,833,852,871-874,885-889,891-894,901,912-918
+  ddff5bfae157ec3d 10,627-628,744-745,748,923
+site/.vuepress/components/nightpost/harbor-layout.mjs
+  e6ba0016832b3544 35,288,469,471-474,486-488,503,505-508,525-527,582-587
+  ddff5bfae157ec3d 129,363,384-386,402,468,632
+  bfcf2812a5394d1a 2,39,41-45,47,50,80,109,134-167,234,249,251,256,269,280,303,306,308-309,311-317,330,423-440,443,447,516-520,522,529,542-550,553-556,569,574,628,650-653,681
+site/.vuepress/components/nightpost/harbor-world.mjs
+  ddff5bfae157ec3d 58-70,146,151
+  bfcf2812a5394d1a 3-52,72-120,125-126,128-132
+scripts/test-nightpost.mjs
+  ddff5bfae157ec3d 8,65-66,70-71,74-87,90-99,121,133-155
+  bfcf2812a5394d1a 9-50,64,67-69,72-73,88-89,100-120
+site/.vuepress/components/nightpost/style.css
+  bfcf2812a5394d1a 345-371
+  ddff5bfae157ec3d 300-302,399-404
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.0.8",
+  "base_commit_sha": "cc9a491d4cb6651301d27bcb27755935bbe5cb7b",
+  "prompts": {
+    "27f41da6c57a495d": {
+      "agent_id": {
+        "tool": "trae",
+        "id": "6acdda8ef9e87c4613dc6b4e",
+        "model": "unknown"
+      },
+      "human_author": "Jiao <liujiao@cmhi.chinamobile.com>",
+      "messages": [],
+      "total_additions": 0,
+      "total_deletions": 0,
+      "accepted_lines": 451,
+      "overriden_lines": 0
+    },
+    "5058ed3dc1a97a8c": {
+      "agent_id": {
+        "tool": "trae",
+        "id": "6ac848ce090dc5dc9234c7bc",
+        "model": "unknown"
+      },
+      "human_author": "Jiao <liujiao@cmhi.chinamobile.com>",
+      "messages": [],
+      "total_additions": 0,
+      "total_deletions": 0,
+      "accepted_lines": 213,
+      "overriden_lines": 0
+    },
+    "bfcf2812a5394d1a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "019ffe24-0691-79c0-9329-ff854e9d5202",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Jiao <liujiao@cmhi.chinamobile.com>",
+      "messages": [],
+      "total_additions": 496,
+      "total_deletions": 51,
+      "accepted_lines": 503,
+      "overriden_lines": 0
+    },
+    "dafa53d24eba03ae": {
+      "agent_id": {
+        "tool": "trae",
+        "id": "6ae40b87c4d2a6775a0b762d",
+        "model": "unknown"
+      },
+      "human_author": "Jiao <liujiao@cmhi.chinamobile.com>",
+      "messages": [],
+      "total_additions": 0,
+      "total_deletions": 0,
+      "accepted_lines": 35,
+      "overriden_lines": 0
+    },
+    "ddff5bfae157ec3d": {
+      "agent_id": {
+        "tool": "trae",
+        "id": "6b1a78a56ce5b36a5ce212f4",
+        "model": "unknown"
+      },
+      "human_author": "Jiao <liujiao@cmhi.chinamobile.com>",
+      "messages": [],
+      "total_additions": 140,
+      "total_deletions": 23,
+      "accepted_lines": 132,
+      "overriden_lines": 0
+    },
+    "e6ba0016832b3544": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a262c7-4314-7a50-ac7d-d66641e2ef36",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Jiao <liujiao@cmhi.chinamobile.com>",
+      "messages": [],
+      "total_additions": 44,
+      "total_deletions": 7,
+      "accepted_lines": 43,
+      "overriden_lines": 0
+    },
+    "e86933ad8403d940": {
+      "agent_id": {
+        "tool": "trae",
+        "id": "6acef816f9e87c4613dc730f",
+        "model": "unknown"
+      },
+      "human_author": "Jiao <liujiao@cmhi.chinamobile.com>",
+      "messages": [],
+      "total_additions": 0,
+      "total_deletions": 0,
+      "accepted_lines": 148,
+      "overriden_lines": 0
+    }
+  },
+  "commit_stats": {
+    "git_diff_added_lines": 1586,
+    "git_diff_deleted_lines": 129,
+    "ai_additions": 668,
+    "ai_accepted": 668,
+    "BYMC": 916,
+    "mixed_additions": 0,
+    "BYAC": 668,
+    "BYRC": 0,
+    "per_file": {
+      "dev/games/NIGHTPOST_PREVIEW.md": {
+        "BYMC": [
+          "5-10",
+          "13"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      },
+      "package.json": {
+        "BYMC": [
+          "25"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      },
+      "scripts/test-nightpost-browser.mjs": {
+        "BYMC": [
+          "121",
+          "128",
+          "136-138",
+          "151-154",
+          "157-168"
+        ],
+        "BYAC": [
+          "71-92",
+          "99-102",
+          "122-126",
+          "129-132",
+          "139-150",
+          "155-156",
+          "169-175",
+          "228-229"
+        ],
+        "BYRC": []
+      },
+      "scripts/test-nightpost-reef.mjs": {
+        "BYMC": [
+          "1-54"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      },
+      "scripts/test-nightpost.mjs": {
+        "BYMC": [
+          "7",
+          "51-63",
+          "122-132",
+          "166",
+          "174-187"
+        ],
+        "BYAC": [
+          "8-50",
+          "64-121",
+          "133-155"
+        ],
+        "BYRC": []
+      },
+      "site/.vuepress/components/nightpost/app.mjs": {
+        "BYMC": [
+          "6",
+          "182",
+          "230-252"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      },
+      "site/.vuepress/components/nightpost/harbor-activities.mjs": {
+        "BYMC": [
+          "1-8",
+          "14-25",
+          "30-32",
+          "34"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      },
+      "site/.vuepress/components/nightpost/harbor-layout.mjs": {
+        "BYMC": [
+          "1",
+          "36",
+          "48-49",
+          "51-54",
+          "59",
+          "130-133",
+          "227",
+          "252-255",
+          "257-258",
+          "282",
+          "291",
+          "304-305",
+          "307",
+          "310",
+          "318-319",
+          "327",
+          "331",
+          "350",
+          "352-355",
+          "360-361",
+          "379-380",
+          "383",
+          "409",
+          "441-442",
+          "444-446",
+          "448",
+          "459",
+          "461",
+          "521",
+          "523-524",
+          "528",
+          "551-552",
+          "557-568",
+          "570-573",
+          "575-580",
+          "629-631",
+          "669"
+        ],
+        "BYAC": [
+          "2",
+          "35",
+          "39",
+          "41-45",
+          "47",
+          "50",
+          "80",
+          "109",
+          "129",
+          "134-167",
+          "234",
+          "249",
+          "251",
+          "256",
+          "269",
+          "280",
+          "288",
+          "303",
+          "306",
+          "308-309",
+          "311-317",
+          "330",
+          "363",
+          "384-386",
+          "402",
+          "423-440",
+          "443",
+          "447",
+          "468-469",
+          "471-474",
+          "486-488",
+          "503",
+          "505-508",
+          "516-520",
+          "522",
+          "525-527",
+          "529",
+          "542-550",
+          "553-556",
+          "569",
+          "574",
+          "582-587",
+          "628",
+          "632",
+          "650-653",
+          "681"
+        ],
+        "BYRC": []
+      },
+      "site/.vuepress/components/nightpost/harbor-models.mjs": {
+        "BYMC": [
+          "1-53"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      },
+      "site/.vuepress/components/nightpost/harbor-reef.mjs": {
+        "BYMC": [
+          "1-144"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      },
+      "site/.vuepress/components/nightpost/harbor-water.mjs": {
+        "BYMC": [
+          "3-9",
+          "15-16",
+          "41-42",
+          "70-74",
+          "93-99",
+          "102-107"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      },
+      "site/.vuepress/components/nightpost/harbor-wildlife.mjs": {
+        "BYMC": [
+          "2-4",
+          "11",
+          "20-22",
+          "24",
+          "27",
+          "29",
+          "39-44",
+          "46-59",
+          "62-67",
+          "70-76"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      },
+      "site/.vuepress/components/nightpost/harbor-world.mjs": {
+        "BYMC": [
+          "1-2",
+          "53-57",
+          "71",
+          "121-124",
+          "127",
+          "133-145",
+          "147-150",
+          "152-199"
+        ],
+        "BYAC": [
+          "3-52",
+          "58-70",
+          "72-120",
+          "125-126",
+          "128-132",
+          "146",
+          "151"
+        ],
+        "BYRC": []
+      },
+      "site/.vuepress/components/nightpost/harbor.mjs": {
+        "BYMC": [
+          "8-9",
+          "80",
+          "105-114",
+          "163-173",
+          "194",
+          "196-206",
+          "216-223",
+          "262-302",
+          "347-364",
+          "418-445",
+          "454-471",
+          "499-505",
+          "509-516",
+          "524-531",
+          "540-542",
+          "551-552",
+          "578-598",
+          "605",
+          "629-633",
+          "635",
+          "637",
+          "639",
+          "642",
+          "648-652",
+          "655-662",
+          "667",
+          "675-685",
+          "732",
+          "746-747",
+          "749-750",
+          "765",
+          "795",
+          "797-798",
+          "800-805",
+          "812",
+          "818-828",
+          "834-845",
+          "851",
+          "853",
+          "859-860",
+          "864",
+          "890",
+          "895-897",
+          "902",
+          "904-909",
+          "911",
+          "919-922"
+        ],
+        "BYAC": [
+          "4-6",
+          "10",
+          "207-215",
+          "224-261",
+          "398-400",
+          "493-498",
+          "606-628",
+          "634",
+          "638",
+          "640-641",
+          "644-647",
+          "691-694",
+          "702-703",
+          "705",
+          "708",
+          "733-745",
+          "748",
+          "751-764",
+          "767-771",
+          "774-794",
+          "796",
+          "799",
+          "806-809",
+          "813-815",
+          "833",
+          "852",
+          "871-874",
+          "885-889",
+          "891-894",
+          "901",
+          "912-918",
+          "923"
+        ],
+        "BYRC": []
+      },
+      "site/.vuepress/components/nightpost/rules.mjs": {
+        "BYMC": [
+          "2",
+          "53",
+          "55-58"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      },
+      "site/.vuepress/components/nightpost/style.css": {
+        "BYMC": [
+          "27-29",
+          "339-344",
+          "372-379"
+        ],
+        "BYAC": [
+          "300-302",
+          "345-371",
+          "399-404"
+        ],
+        "BYRC": []
+      }
+    }
+  },
+  "commit_timestamp": 1797067262,
+  "requirement_id": ""
+}
