@@ -1,0 +1,199 @@
+const tau=2*Math.PI;
+const limit=(v,a,b)=>Math.max(a,Math.min(b,v));
+// Northward expansion preserves the launch channel along the southern docks.
+export const mainGround={x:0,z:-5.4,sx:13,sz:8.5,variant:3};
+export const fortGround={x:2.8,z:-14.4,sx:7.9,sz:5.8,variant:12};
+export const hallScale={x:2.15,z:1.95};
+export const northRoad=[[0,2.6],[2.65,1.25],[2.65,-6.9],[2.8,-9.8]];
+export const orchardRoad=[[-1.2,2.7],[-4.7,2.0],[-7.8,-.4],[-7.8,-6.9],[-8.8,-8.4]];
+export function onGround([x,z],g,margin=1) {
+  return Math.hypot((x-g.x)/g.sx,(z-g.z)/g.sz)<=margin;
+}
+export function hallPoint(x,z){
+  return [limit(x,-2.95*hallScale.x,2.95*hallScale.x),limit(z,-1.67*hallScale.z,2.33*hallScale.z)];
+}
+
+// Habitats are wholly over navigable water. Two quiet inner-bay animals;
+// the two larger pods can only be seen up close by sailing beyond the reefs.
+export const dolphinWaters=[
+  {name:'湾西',x:-8.8,z:12.3,rx:2.6,rz:1.15,count:2,offshore:false},
+  {name:'南方深水',x:1,z:22,rx:5.1,rz:1.4,count:4,offshore:true},
+  {name:'东部外洋',x:21.4,z:-13,rx:1.8,rz:4.4,count:3,offshore:true},
+];
+export function dolphinTrack(w,random=Math.random) {
+  const waypoint=()=>{
+    const a=tau*random(),r=Math.sqrt(random());
+    return [w.x+Math.cos(a)*w.rx*r,w.z+Math.sin(a)*w.rz*r];
+  };
+  let [x,z]=waypoint(),target=waypoint(),heading=0;
+  let wait=(w.offshore?2:10)+random()*(w.offshore?8:18),jump=-1;
+  const pose={x,z,heading,y:-.42,tilt:0,splash:false,visible:false};
+  return dt=>{
+    const dx=target[0]-x,dz=target[1]-z,d=Math.hypot(dx,dz);
+    if(d<.16) target=waypoint();
+    else {
+      const step=Math.min(d,dt*(jump>=0?1.5:.78));
+      x+=dx/d*step;z+=dz/d*step;
+      const dir=Math.atan2(dx,dz);
+      heading+=Math.atan2(Math.sin(dir-heading),Math.cos(dir-heading))*Math.min(1,dt*4);
+    }
+    pose.splash=false;
+    if(jump<0){
+      wait-=dt;
+      if(wait<=0) jump=0;
+    }else if((jump+=dt/1.45)>=1){
+      jump=-1;wait=(w.offshore?3:12)+random()*(w.offshore?7:14);pose.splash=true;
+    }
+    pose.x=x;pose.z=z;pose.heading=heading;pose.visible=jump>=0;
+    pose.y=jump<0?-.45:-.22+Math.sin(jump*Math.PI)*(w.offshore?1.32:.72);
+    pose.tilt=jump<0?0:(jump-.5)*1.45;
+    return pose;
+  };
+}
+export function skyAt(hour) {
+  const angle=(hour-6)*tau/24, elevation=Math.sin(angle);
+  const blend=limit((.16-elevation)/.40,0,1);
+  return {angle,elevation,night:blend*blend*(3-2*blend),twilight:Math.max(0,1-Math.abs(elevation)/.31)};
+}
+export function localHour(date=new Date()) {
+  return date.getHours()+date.getMinutes()/60+date.getSeconds()/3600+date.getMilliseconds()/3600000;
+}
+export function advanceClock(clock,wallHour,dt,immediate=false) {
+  const elapsed=(wallHour-clock.wallHour+24)%24;
+  clock.wallHour=wallHour;
+  if(clock.skipHours>0) {
+    const fast=immediate?clock.skipHours:Math.min(clock.skipHours,dt*7);
+    clock.skipHours=Math.max(0,clock.skipHours-fast);
+    clock.worldHour=(clock.worldHour+elapsed+fast)%24;
+    if(clock.skipHours===0) clock.hourOffset=(clock.worldHour-wallHour+24)%24;
+  } else clock.worldHour=(wallHour+clock.hourOffset)%24;
+}
+
+export function setHour(clock,wallHour,hour=null) {
+  clock.skipHours=0;
+  clock.wallHour=wallHour;
+  clock.worldHour=hour??wallHour;
+  clock.hourOffset=(clock.worldHour-wallHour+24)%24;
+}
+// The same weather front passes over the island for all visits on a local day.
+export const climates=['晴朗','多云','海雾','阵雨','风暴'];
+export function weatherAt(hour,day,override=-1) {
+  const cycle=[0,1,2,0,1,3,0,4,1,0,2,3];
+  const slot=Math.floor(hour/2);
+  const id=i=>override>=0?override:cycle[(day*5+i+12)%12];
+  const from=slot?id(slot-1):override>=0?override:cycle[((day-1)*5+11)%12];
+  const current=id(slot), u=limit((hour-slot*2)*6,0,1);
+  const blend=values=>values[from]+(values[current]-values[from])*u*u*(3-2*u);
+  return {name:climates[current],cloud:blend([0,.45,.55,.68,.92]),mist:blend([0,.13,1,.32,.48]),
+    rain:blend([0,0,0,.42,1]),swell:blend([.85,1,.68,1.32,1.86])};
+}
+export const reefFish=['coral','clown','parrot','pearlray','violet','amber','moon'];
+export function observeFish(state,id){
+  if(!reefFish.includes(id))return null;
+  const seen=reefFish.filter(key=>state.reefSeen?.[key]===true);
+  if(seen.includes(id))return null;
+  const reefSeen=Object.fromEntries([...seen,id].map(key=>[key,true]));
+  return {...state,reefSeen,stamps:state.stamps+(seen.length+1===reefFish.length?100:0)};
+}
+export const relics=[
+  {x:-2,z:9,name:'潮音贝'}, {x:-6,z:13,name:'月光珠'}, {x:.4,z:15,name:'沉船罗盘'},
+];
+export function collectRelic(state,index,swimmer) {
+  const item=relics[index], mask=state.reefMarks&7;
+  if(!item || !swimmer.diving || mask&(1<<index) || !(Math.hypot(item.x-swimmer.x,item.z-swimmer.z)<1.45))return null;
+  return {...state,reefMarks:mask|(1<<index)};
+}
+export function swimStep(s,dt,yaw,controls) {
+  const {steer,thrust}=controls;
+  let dx=steer*Math.cos(yaw)-thrust*Math.sin(yaw), dz=-steer*Math.sin(yaw)-thrust*Math.cos(yaw);
+  if(steer||thrust)s.target=null;
+  else if(s.target) {
+    dx=s.target[0]-s.x;dz=s.target[1]-s.z;
+    if(Math.hypot(dx,dz)<.02)s.target=null;
+  }
+  const length=Math.hypot(dx,dz);
+  if(!length)return;
+  const step=Math.min(length,dt*2.65)/length;
+  s.h=Math.atan2(dx,dz);
+  s.x=limit(s.x+dx*step,-8,1);
+  s.z=limit(s.z+dz*step,6,17);
+}
+export const courtStations=[
+  {name:'商会柜台',x:-2.1,z:.95,note:'用 1 枚重复卡回赠的封蜡，换 12 张邮票。'},
+  {name:'海图档案室',x:0,z:-1.65,note:'潮汐表藏在柜底，抄下第一枚航印。'},
+  {name:'钟楼书房',x:2.1,z:.9,note:'钟楼保存着第二枚航印。找齐两枚，领 50 邮票。'},
+  {name:'潮汐祭坛',x:0,z:.55,note:'献上三件海底遗珍，点亮潮汐之心，领取 100 邮票。'},
+].map(s=>({...s,x:s.x*hallScale.x,z:s.z*hallScale.z}));
+export function courtAction(state,index) {
+  if(index===3) {
+    if(state.reefLit)return {message:'潮汐之心已经点亮。'};
+    if((state.reefMarks&7)!==7)return {message:'从栈桥下水潜入珊瑚湾，找齐三件遗珍。'};
+    return {state:{...state,reefLit:true,stamps:state.stamps+100},message:'点亮潮汐之心！+100 邮票。'};
+  }
+  if(index===0) {
+    if(state.wax<1) return {message:'没有封蜡。拆包收录重复卡时会得到封蜡。'};
+    return {state:{...state,wax:state.wax-1,stamps:state.stamps+12},message:'交易完成：−1 封蜡，+12 邮票。'};
+  }
+  if(index!==1 && index!==2) return null;
+  const before=(Number(state.courtMarks)||0)&3, after=before|(1<<(index-1));
+  if(before===after) return {message:'这枚航印已拓过。'};
+  return {state:{...state,courtMarks:after,stamps:state.stamps+(after===3?50:0)},
+    message:after===3?'两枚航印已集齐，航海公会奖励 +50 邮票。':'获得第一枚航印，再去另一处找找。'};
+}
+
+export const createFleet=()=>[
+  {x:-7,z:8,h:1,route:[[-11,10],[-18,10],[-18,15],[-6,11]]},
+  {x:8,z:7,h:0,route:[[12,14],[22,14],[23,6],[23,-6],[21,-7],[21,6],[12,7]]},
+  {x:-1,z:12,h:0,route:[[-2,17],[12,18],[9,13],[0,14]]},
+  {x:0,z:6.3,h:0,player:true},
+].map(v=>({...v,leg:0}));
+export function navigable(x,z,coasts,radius=1.18) {
+  if(Math.abs(x)>60 || Math.abs(z)>60) return false;
+  return coasts.every(c=>{
+    const dx=(x-c.x)/c.sx,dz=(z-c.z)/c.sz;
+    return Math.hypot(dx,dz)>c.outline(Math.atan2(dz,dx))+radius/Math.min(c.sx,c.sz);
+  });
+}
+export function stepFleet(fleet,dt,water,helm={}) {
+  dt=limit(dt,0,.10);
+  for(const b of fleet) {
+    if(b.player && !helm.active) continue;
+    const dest=b.player?helm.target:b.route[b.leg];
+    const dx=dest?dest[0]-b.x:0,dz=dest?dest[1]-b.z:0;
+    const dist=Math.hypot(dx,dz);
+    if(!b.player && dist<1) b.leg=(b.leg+1)%b.route.length;
+    const manual=b.player && (helm.thrust || helm.steer);
+    const speed=b.player?(manual?(helm.thrust||0)*3.4:dest&&dist>.35?2.6:0):.98;
+    if(manual) b.h+=(helm.steer||0)*dt*1.65;
+    else if(dest && dist>.2) {
+      const delta=Math.atan2(Math.sin(Math.atan2(dx,dz)-b.h),Math.cos(Math.atan2(dx,dz)-b.h));
+      b.h+=limit(delta,-dt*1.4,dt*1.4);
+    }
+    b.blocked=false;
+    if(!speed) continue;
+    // A conservative hull radius covers the bow even while a ship is turning in place.
+    let moved=false;
+    for(const offset of (manual?[0]:[0,.45,-.45,.94,-.94,1.45,-1.45])) {
+      const dir=b.h+offset, x=b.x+Math.sin(dir)*speed*dt,z=b.z+Math.cos(dir)*speed*dt;
+      const safe=(px,pz)=>water(px,pz) && fleet.every(other=>other===b || Math.hypot(other.x-px,other.z-pz)>=2.72);
+      if(!safe(x,z) || (!manual && !safe(x+Math.sin(dir)*.42,z+Math.cos(dir)*.42))) continue;
+      b.x=x;b.z=z;b.h+=offset*Math.min(1,dt*3);moved=true;break;
+    }
+    if(!moved) {
+      b.blocked=true;
+      if(!b.player) b.leg=(b.leg+1)%b.route.length;
+    }
+  }
+}
+
+// Pick a destination, turn toward it, then make a new decision on arrival or timeout.
+export function wander(a,dt,pick,speed) {
+  a.ttl=(a.ttl||0)-dt;
+  if(!a.goal || a.ttl<=0 || Math.hypot(a.goal[0]-a.x,a.goal[1]-a.z)<.38) {
+    a.goal=pick(a);a.ttl=5+Math.random()*7;
+  }
+  const desired=Math.atan2(a.goal[0]-a.x,a.goal[1]-a.z);
+  const turn=Math.atan2(Math.sin(desired-a.h),Math.cos(desired-a.h));
+  a.h+=limit(turn,-dt*2.1,dt*2.1);
+  a.x+=Math.sin(a.h)*dt*speed;a.z+=Math.cos(a.h)*dt*speed;
+}

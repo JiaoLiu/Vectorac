@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import { rm } from 'node:fs/promises';
+import { openBrowser } from './browser-cdp.mjs';
+import { STORAGE_KEY } from '../site/.vuepress/components/nightpost/rules.mjs';
+
+const b=await openBrowser({name:'nightpost-reef',route:'/games/nightpost/#island',extraArgs:['--enable-unsafe-swiftshader']});
+const {viewport,navigate,waitFor,tap,evaluate}=b;
+const state=()=>evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(STORAGE_KEY)}))`);
+const ready='document.querySelector(".harbor")?.dataset.map==="live"';
+try {
+  await viewport(390,844);await navigate();await waitFor(ready);
+  await tap('[data-sky-toggle]');
+  await evaluate(`for(const [selector,value,event] of [['[data-hour]',1350,'input'],['[data-weather]',4,'change']]){
+    const el=document.querySelector(selector);el.value=value;el.dispatchEvent(new Event(event));
+  }`);
+  await waitFor('document.querySelector("[data-sky-toggle]").textContent.includes("预览 22:30 · 风暴")');
+  await tap('[data-now]');
+  await waitFor('document.querySelector("[data-sky-toggle]").textContent.startsWith("当地")');
+  await tap('[data-sky-toggle]');
+  await tap('[data-harbor-mode=swim]');
+  await waitFor('document.querySelector(".voyage-panel").dataset.depth==="surface"');
+  await tap('[data-dive]');
+  await waitFor('document.querySelector(".voyage-panel").dataset.depth==="reef"');
+  for(const [w,h] of [[320,740],[390,844],[568,320],[844,390]]){
+    await viewport(w,h);
+    assert.ok(await evaluate(`[...document.querySelectorAll('.voyage-panel button,.harbor-camera button')].every(b=>{
+      const r=b.getBoundingClientRect();
+      return !r.width || (r.top>=0 && r.right<=innerWidth && r.bottom<=innerHeight &&
+        document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===b);
+    })`),'controls at '+w+'x'+h);
+  }
+  await tap('[data-dive]');
+  await waitFor('document.querySelector("[data-relic]").hidden');
+  await tap('[data-dive]');
+  for(let i=0;i<3;i++){
+    await tap('[data-relic]');
+    await waitFor('document.querySelector("[data-relic]").textContent.startsWith("拾取")',25000);
+    await tap('[data-relic]');
+    await waitFor(`document.querySelector('[data-world-hint]').textContent.includes('${i+1}/3')`);
+  }
+  assert.equal((await state()).reefMarks,7);
+  assert.equal((await state()).stamps,50);
+  await tap('[data-relic]');
+  await waitFor('document.querySelector(".harbor").dataset.activity==="court" && !document.querySelector("[data-interact]").disabled');
+  await tap('[data-interact]');await tap('[data-interact]');
+  assert.equal((await state()).stamps,150);
+  await navigate('/games/nightpost/?reef-reload#island');await waitFor(ready);
+  assert.equal((await state()).reefLit,true);
+  assert.deepEqual(b.errors,[]);
+  console.log('Night Post: local clock, storm, touch controls, diving, relic pickup, castle hand-in and reload passed');
+} finally {
+  await b.close();
+  await rm(b.output,{recursive:true,force:true});
+}

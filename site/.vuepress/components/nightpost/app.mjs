@@ -3,6 +3,7 @@ import { collectPack, FINALE_ODDS, isCollected, PRICE, STORAGE_KEY, deliver, loa
 import { createAudio } from './audio.mjs';
 import { createShowcase, hasShowcase } from './showcase.mjs';
 import { harborMarkup, mountHarbor } from './harbor-layout.mjs';
+import { collectRelic, courtAction, observeFish } from './harbor-world.mjs';
 
 const main = document.querySelector('main');
 const dialog = document.querySelector('dialog');
@@ -178,7 +179,7 @@ function jobPage() {
   const job = jobs[state.deliveries % jobs.length];
   return `<section class="jobs" aria-label="山海夜港">
     ${harborMarkup()}
-    <div class="harbor-tools" aria-label="岛上活动"><button data-harbor-mode="post" aria-expanded="false">✉ 邮差</button><button data-harbor-mode="fish" aria-expanded="false">⚓ 钓鱼</button></div>
+    <div class="harbor-tools" aria-label="岛上活动"><button data-harbor-mode="post" aria-expanded="false">✉ 邮差</button><button data-harbor-mode="fish" aria-expanded="false">⚓ 钓鱼</button><button data-harbor-mode="swim" aria-expanded="false" hidden>潜水</button></div>
     <aside class="letter" hidden aria-label="邮差的信袋"><button data-harbor-mode="roam" class="letter-close" aria-label="收起信袋">×</button>
       <p class="eyebrow">夜邮信袋 · ${state.deliveries} 封已送达</p><h2>${job.letter}</h2><p class="job-clue">${job.clue}</p>
       <p class="job-note" role="status">${wrong || '点路面走动，点地名找收件人。'}</p>
@@ -226,6 +227,29 @@ function render() {
   if (island) {
     const map = harbor = mountHarbor(island, {
       getFish: () => state.fish || {},
+      getReef:()=>({mask:state.reefMarks&7,lit:!!state.reefLit,seen:state.reefSeen||{}}),
+      observe(id){
+        const next=observeFish(state,id);
+        if(!next)return '';
+        const reward=next.stamps-state.stamps;
+        persist(next);audio.play('seal');
+        main.querySelector('.letter [data-scroll-pack]').hidden=state.stamps<PRICE;
+        return reward?'集齐！+100 邮票':'新发现';
+      },
+      collect(index,swimmer){
+        const next=collectRelic(state,index,swimmer);
+        if(!next)return;
+        persist(next);audio.play('seal');
+      },
+      interact(index) {
+        const result=courtAction(state,index);
+        if(result.state) {
+          persist(result.state);
+          main.querySelector('.letter [data-scroll-pack]').hidden=state.stamps<PRICE;
+          audio.play('seal');
+        }
+        return result.message;
+      },
       caught(id, source) {
         if (map !== harbor || view !== 'jobs') return 0;
         const next = recordCatch(state, id);

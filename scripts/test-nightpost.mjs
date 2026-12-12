@@ -4,7 +4,155 @@ import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { cards, cardById, harborRoutes, jobs, parallelPrints, routes } from '../site/.vuepress/components/nightpost/catalog.mjs';
 import { FINALE_ODDS, collectPack, deliver, finaleBand, initialState, isCollected, loadState, markRevealed, openPack, readFishCounts, recordCatch } from '../site/.vuepress/components/nightpost/rules.mjs';
-import { FISH_TENSION_WARNING, castLine, hookFish, stepFishing } from '../site/.vuepress/components/nightpost/harbor-activities.mjs';
+import { FISH_TENSION_WARNING, SHOAL_BONUS, castLine, fisheries, fishSpecies, hookFish, stepFishing } from '../site/.vuepress/components/nightpost/harbor-activities.mjs';
+import { advanceClock,courtAction,courtStations,createFleet,dolphinTrack,dolphinWaters,fortGround,hallPoint,localHour,mainGround,navigable,northRoad,onGround,orchardRoad,skyAt,stepFleet } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
+import { climates,collectRelic,observeFish,reefFish,relics,setHour,swimStep,weatherAt } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
+
+test('reef sightings do not count as catches and the album pays only once',()=>{
+  let s=initialState();
+  assert.equal(observeFish(s,'unknown'),null);
+  for(const id of reefFish){
+    assert.equal(s.stamps,50);
+    s=loadState(JSON.stringify(observeFish(s,id)));
+    assert.equal(observeFish(s,id),null);
+  }
+  assert.equal(s.stamps,150);assert.equal(s.fish,undefined);
+});
+
+test('weather changes over 24 local hours, manual time resets even during fast forward',()=>{
+  const day=20812,clock={skipHours:5};
+  assert.equal(new Set(Array.from({length:24},(_,h)=>weatherAt(h,day).name)).size,climates.length);
+  assert.ok(weatherAt(4,day,4).swell>weatherAt(4,day,0).swell);
+  assert.equal(weatherAt(0,day).rain,weatherAt(23.99,day-1).rain);
+  setHour(clock,23.9,12);advanceClock(clock,.1,0);
+  assert.ok(Math.abs(clock.worldHour-12.2)<.001);
+  setHour(clock,.1);advanceClock(clock,.5,0);
+  assert.equal(clock.worldHour,.5);assert.equal(clock.skipHours,0);
+});
+
+test('swim relative to camera, dive to collect nearby relics, restore and light altar once',()=>{
+  const s={x:-2,z:6,diving:false};
+  let state=initialState();
+  swimStep(s,.1,Math.PI,{thrust:1,steer:0});assert.ok(s.z>6);
+  assert.equal(collectRelic(state,0,{...s,z:9}),null);
+  s.diving=true;assert.equal(collectRelic(state,0,s),null);
+  for(const [i,{x,z}] of relics.entries()){
+    assert.equal(courtAction(state,3).state,undefined);
+    s.target=[x,z];
+    for(let j=0;j<140;j++)swimStep(s,.05,0,{steer:0,thrust:0});
+    state=loadState(JSON.stringify(collectRelic(state,i,s)));
+    assert.equal(collectRelic(state,i,s),null);
+  }
+  assert.equal(state.reefMarks,7);
+  const result=courtAction(state,3).state;
+  assert.equal(result.stamps,state.stamps+100);
+  assert.equal(courtAction(loadState(JSON.stringify(result)),3).state,undefined);
+});
+
+test('four vessels keep hull clearance running toward each other, including a manually driven ship',()=>{
+  const fleet=createFleet(),start={...fleet.at(-1)},coasts=[{x:3.8,z:9.4,sx:1.12,sz:.92,outline:()=>1.11}];
+  const water=(x,z)=>navigable(x,z,coasts);
+  for(let i=0;i<12000;i++){
+    stepFleet(fleet,.04,water,{active:true,target:[fleet[1].x,fleet[1].z]});
+    for(let a=0;a<4;a++){
+      assert.ok(water(fleet[a].x,fleet[a].z));
+      for(const b of fleet.slice(a+1))assert.ok(Math.hypot(fleet[a].x-b.x,fleet[a].z-b.z)>=2.72);
+    }
+  }
+  assert.ok(Math.hypot(fleet[3].x-start.x,fleet[3].z-start.z)>1);
+});
+function gameCoasts(){
+  const coasts=[],add=(x,z,sx,sz,variant)=>coasts.push({x,z,sx,sz,
+    outline:angle=>1.11*(1+.075*Math.sin(angle*3+variant)+.049*Math.cos(angle*7+variant))});
+  for(const g of [mainGround,fortGround])add(g.x,g.z,g.sx,g.sz,g.variant);
+  add(-15.5,-3,1.35,1.09,4);
+  add(14.6,-9.2,1.6,1.43,5);add(3.8,9.4,1.12,.92,6);add(-5.1,-.7,2.35,1.87,0);
+  add(0,-4.3,2.26,1.74,1);add(5.15,-.05,2.16,1.83,2);
+  fisheries.slice(1).forEach(({x,z},i)=>add(x,z-2.45,3.2+i*.26,2.42,8+i));
+  return coasts;
+}
+test('player auto-pilot reaches open water beyond the old bay boundary and steers around an island',()=>{
+  const captain=createFleet().at(-1),fleet=[captain];
+  for(let i=0;i<4000 && Math.hypot(captain.x-42,captain.z-38)>.3;i++)
+    stepFleet(fleet,.04,(x,z)=>navigable(x,z,[]),{active:true,target:[42,38]});
+  assert.ok(Math.hypot(captain.x,captain.z)>25);
+  assert.ok(Math.hypot(captain.x-42,captain.z-38)<.4);
+
+  const avoiding={...createFleet().at(-1),x:0,z:0,h:0},coasts=[{x:0,z:6,sx:2,sz:2,outline:()=>1.11}];
+  const ships=[avoiding];
+  for(let i=0;i<3000 && Math.hypot(avoiding.x,avoiding.z-14)>.3;i++)
+    stepFleet(ships,.04,(x,z)=>navigable(x,z,coasts),{active:true,target:[0,14]});
+  assert.ok(Math.hypot(avoiding.x,avoiding.z-14)<.4,'auto-pilot remains stuck at the shoreline');
+  assert.ok(navigable(avoiding.x,avoiding.z,coasts));
+});
+test('merchant routes clear every real island without getting stuck',()=>{
+  const coasts=gameCoasts();
+  const fleet=createFleet(),starts=fleet.map(b=>[b.x,b.z]),blocked=[0,0,0,0];
+  const water=(x,z)=>navigable(x,z,coasts);
+  for(let i=0;i<30000;i++) {
+    stepFleet(fleet,.04,water,{});
+    fleet.forEach((b,j)=>{assert.ok(water(b.x,b.z));blocked[j]+=b.blocked?1:0;});
+  }
+  fleet.forEach((b,i)=>{
+    assert.equal(blocked[i],0,`vessel ${i} remained blocked`);
+    if(!b.player) assert.ok(Math.hypot(b.x-starts[i][0],b.z-starts[i][1])>1);
+  });
+});
+test('two inner-bay dolphins and seven offshore animals never jump on shore or in the harbor entrance',()=>{
+  const coasts=gameCoasts();
+  assert.equal(dolphinWaters.filter(w=>!w.offshore).reduce((s,w)=>s+w.count,0),2);
+  for(const w of dolphinWaters){
+    let seed=8453,random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+    const move=dolphinTrack(w,random);let leaps=0;
+    for(let i=0;i<5000;i++){
+      const p=move(.05);
+      assert.ok(navigable(p.x,p.z,coasts));
+      assert.ok(Math.hypot(p.x,p.z-3.6)>(w.offshore?15:8));
+      if(p.splash)leaps++;
+    }
+    assert.ok(leaps>=4);
+  }
+});
+test('new land streets and castle stations fall within their playable areas',()=>{
+  for(const road of [northRoad,orchardRoad])for(const p of road)
+    assert.ok(onGround(p,mainGround)||onGround(p,fortGround));
+  for(const {x,z} of courtStations)assert.deepEqual(hallPoint(x,z),[x,z]);
+  assert.ok(Math.hypot(courtStations[2].x-courtStations[0].x,courtStations[2].z-courtStations[0].z)>8);
+});
+test('daylight travels continuously through twilight, and castle rewards survive reload without doubling',()=>{
+  assert.equal(skyAt(12).night,0); assert.equal(skyAt(0).night,1);
+  assert.ok(skyAt(18).twilight>.99 && skyAt(18.5).night>skyAt(18).night);
+  let state={...initialState(),wax:1};
+  state=courtAction(state,0).state;assert.equal(state.stamps,62);assert.equal(state.wax,0);
+  assert.equal(courtAction(state,0).state,undefined);
+  state=courtAction(state,2).state;state=loadState(JSON.stringify(state));
+  state=courtAction(state,1).state;assert.equal(state.stamps,112);
+  assert.equal(courtAction(state,1).state,undefined);
+});
+
+test('world clock follows local time continuously and manual day/night transitions never jump back',()=>{
+  const date=new Date(2026,0,1,12,30,45,500);
+  assert.ok(Math.abs(localHour(date)-(12+30/60+45/3600+500/3600000))<1e-10);
+  const clock={wallHour:12,worldHour:12,hourOffset:0,skipHours:11};
+  let wall=12;
+  for(let i=0;i<20 && clock.skipHours>0;i++) {
+    wall+=.1;
+    advanceClock(clock,wall,.1);
+  }
+  assert.equal(clock.skipHours,0);
+  assert.ok(skyAt(clock.worldHour).night>.5);
+  const arrived=clock.worldHour;
+  advanceClock(clock,wall+.25,.1);
+  assert.ok(Math.abs(clock.worldHour-((arrived+.25)%24))<1e-10,'clock jumps back after the transition');
+
+  clock.skipHours=((11-clock.worldHour+24)%24);
+  advanceClock(clock,wall+.25,.016,true);
+  assert.equal(clock.skipHours,0);
+  assert.equal(skyAt(clock.worldHour).night,0);
+  const reducedMotionArrival=clock.worldHour;
+  advanceClock(clock,wall+.5,.1);
+  assert.ok(Math.abs(clock.worldHour-((reducedMotionArrival+.25)%24))<1e-10);
+});
 
 test('landed fish give the matching stamps and retain previous fish without retroactive rewards', () => {
   const start={ ...initialState(), fish:readFishCounts('{"silver":2,"bad":99,"jade":-1}') };
@@ -15,12 +163,28 @@ test('landed fish give the matching stamps and retain previous fish without retr
   let state=start;
   for(const [id,reward] of [['silver',60],['amber',80],['jade',110],['moon',150]]) {
     const next=recordCatch(state,id);
-    assert.equal(next.stamps-state.stamps,reward);
+    assert.equal(next.stamps-state.stamps,reward+(id==='moon'?SHOAL_BONUS:0));
     assert.ok(reward>deliveryReward);
     state=next;
   }
   assert.deepEqual(loadState(JSON.stringify(state)),state);
   assert.deepEqual(state.fish,{silver:3,amber:1,jade:1,moon:1});
+});
+
+test('each chart destination has four distinct catches and a one-time completion prize',()=>{
+  assert.equal(new Set(fishSpecies.map(f=>f.id)).size,16);
+  for(const {id:zone} of fisheries) {
+    let state=initialState();
+    for(const [i,roll] of [.0,.5,.8,.99].entries()) {
+      const {fish}=castLine(0,()=>roll,zone);
+      assert.equal(fish.zone,zone);
+      const next=recordCatch(state,fish.id);
+      assert.equal(next.stamps-state.stamps,fish.stamps+(i===3?SHOAL_BONUS:0));
+      state=loadState(JSON.stringify(next));
+      assert.equal(recordCatch(state,fish.id).stamps-state.stamps,fish.stamps);
+    }
+    assert.equal(Object.keys(state.fish).length,4);
+  }
 });
 
 test('fishing waits for a bite, handles missing the window and rewards controlled reeling', () => {

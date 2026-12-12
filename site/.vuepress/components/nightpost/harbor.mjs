@@ -1,8 +1,13 @@
 import * as T from 'three';
 import { mergeBufferGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { initial, paths, stops } from './harbor-layout.mjs';
-import { makeWater } from './harbor-water.mjs';
+import { makeWater, waveHeight } from './harbor-water.mjs';
+import { makeReef } from './harbor-reef.mjs';
+import { setHour, swimStep, weatherAt } from './harbor-world.mjs';
 import { createWildlife } from './harbor-wildlife.mjs';
+import { fisheries, fishSpecies } from './harbor-activities.mjs';
+import { fishMesh } from './harbor-models.mjs';
+import { advanceClock, courtStations, createFleet, dolphinWaters, fortGround, hallPoint, hallScale, localHour, mainGround, navigable, northRoad, orchardRoad, skyAt, stepFleet } from './harbor-world.mjs';
 
 export function makeScene(root) {
   const layer = root.querySelector('.harbor-scene');
@@ -72,7 +77,7 @@ export function makeScene(root) {
     const outline=angle=>1.11*(1+.075*Math.sin(angle*3+variant)+.049*Math.cos(angle*7+variant));
     coasts.push({x,z,sx,sz,outline});
     const ringSize=32, points=[], colors=[], indices=[];
-    const layers=[[1.24,-.22,0x35566b],[1.10,.09,0xd3ae7e],[.98,.24,0xa99875],[.96,.58,0x697677],[.86,top,variant===0?0x989f62:0x719e78],[.56,top+.018,0xb5aa76],[0,top+.018,0xb9a97a]];
+    const layers=[[1.24,-.22,0x35566b],[1.10,.09,0xc3a578],[.98,.24,0x95856a],[.96,.58,0x62716c],[.86,top,variant===0?0x858f57:0x658c62],[.56,top+.018,0x839953],[0,top+.018,0x89955d]];
     for(let r=0;r<layers.length;r++) for(let i=0;i<ringSize;i++) {
       const [radius,y,tint]=layers[r], angle=i*2*Math.PI/ringSize;
       const wobble=1+.075*Math.sin(angle*3+variant)+.049*Math.cos(angle*7+variant);
@@ -97,10 +102,16 @@ export function makeScene(root) {
     }
     return base;
   }
-  // One continuous walkable landmass, with the smaller outer islets as scenery.
-  const mainland=island(0,-1.65,9.0,5.0,.62,3);
-  island(-11.0,0,1.35,1.09,.42,4);
-  island(10.5,-6.4,1.6,1.43,.48,5);
+  // Postal streets stay connected. The shipping lanes lead to separate fishing islands.
+  const makeGround=(g,y)=>island(g.x,g.z,g.sx,g.sz,y,g.variant);
+  makeGround(mainGround,.62);
+  const mainland=group(scene,0,0,-1.65); // Existing harbor streets keep their addresses.
+  makeGround(fortGround,.83);
+  const fortScale=group(scene,fortGround.x,.83,fortGround.z);
+  fortScale.scale.set(1.88,1.42,1.72);
+  const citadel=group(fortScale,0,-.83,0);
+  island(-15.5,-3,1.35,1.09,.42,4);
+  island(14.6,-9.2,1.6,1.43,.48,5);
   island(3.8,9.4,1.12,.92,.38,6);
   function roof(parent, y, w,d,h, material) {
     // A curved four-sided hip roof, with lifted eaves and a narrow ridge.
@@ -149,6 +160,17 @@ export function makeScene(root) {
     }
     box(b,lit,.66,.5,.09,.023,.36,.53);
     roof(b,.89,1.92,1.67,.39,color);
+    // Set the entrance off-centre: stepped sill, lacquered door, brass handle and a hanging shop sign.
+    box(b,post,.41,.41,.565,.31,.61,.050);
+    box(b,color,.41,.41,.60,.24,.54,.045);
+    box(b,ochre,.48,.39,.63,.033,.052,.022);
+    box(b,ochre,.41,.106,.70,.50,.085,.22);
+    box(b,timber,-.31,.34,.62,.51,.09,.13);
+    for(const [j,hue] of [0xcb775a,0xd7b366,0xcb775a].entries())
+      cyl(b,mat(hue),-.48+j*.16,.42,.62,.058,.038,.082,6);
+    box(b,timber,-.73,.85,.45,.41,.05,.055);
+    box(b,jade,-.89,.68,.45,.17,.27,.044);
+    box(b,ochre,-.89,.69,.48,.092,.035,.016);
     if(tall) {
       box(b,plaster,0,1.36,0,.81,.49,.69);
       box(b,lit,0,1.40,.355,.43,.28,.025);
@@ -169,7 +191,115 @@ export function makeScene(root) {
   const town=island(-5.1,-.7,2.35,1.87,.79,0);
   const mountain=island(0,-4.3,2.26,1.74,.79,1);
   const shore=island(5.15,-.05,2.16,1.83,.79,2);
+  const offshore=fisheries.slice(1).map(({x,z},i)=>island(x,z-2.45,3.2+i*.26,2.42,.68,8+i));
   const sea=makeWater(coasts);scene.add(sea.mesh);
+  // Lower bailey with a gatehouse, flanking halls and an avenue up to the keep.
+  for(const side of [-1,1]){
+    pavilion(citadel,side*1.64,.84,-.72,.72,blueRoof);
+    pavilion(citadel,side*1.62,.84,.82,.59,jade);
+    for(let i=0;i<4;i++) lantern(citadel,side*.72,1.32,-.46+i*.48,.8);
+  }
+  const stone=mat(0x91a1a2), trim=mat(0xcac5ac), royal=mat(0x426883);
+  for(const x of [-2.55,2.55]) for(const z of [-1.9,1.9]){
+    cyl(citadel,stone,x,2.07,z,.57,.69,2.52,12);
+    cyl(citadel,trim,x,3.3,z,.70,.59,.21,12);
+    cyl(citadel,royal,x,3.97,z,.025,.78,1.22,8);
+    for(const [y,r,h] of [[.97,.73,.27],[1.22,.7,.07],[2.16,.65,.105],[3.12,.64,.12],[3.45,.74,.08]])
+      cyl(citadel,y===3.45?ochre:trim,x,y,z,r,r+.027,h,12);
+    for(let j=0;j<8;j++){
+      const bay=group(citadel,x,0,z);bay.rotation.y=j*Math.PI/4;
+      box(bay,blueRoof,0,2.61,.583,.185,.55,.054);
+      box(bay,lit,0,2.63,.614,.09,.38,.028);
+      box(bay,trim,0,2.32,.614,.22,.065,.11);
+      box(bay,trim,0,1.66,.644,.09,.83,.104);
+    }
+    box(citadel,ochre,x,4.72,z,.035,.47,.035);
+    box(citadel,redRoof,x+.17,4.82,z,.32,.15,.032);
+  }
+  for(const x of [-2.55,2.55]) box(citadel,stone,x,1.54,0,.31,1.5,3.75);
+  box(citadel,stone,0,1.57,-1.9,5.1,1.5,.32);
+  for(const x of [-1.72,1.72]) box(citadel,stone,x,1.53,1.9,1.8,1.46,.36);
+  box(citadel,trim,0,2.42,1.9,2.25,.28,.48);
+  for(let i=-5;i<=5;i++) box(citadel,trim,i*.46,2.55,1.9,.27,.32,.38);
+  // A tiered palace and a brass orrery rise above the outer ring of towers.
+  const gold=mat(0xeaae50,.23), lacquer=mat(0xa94235), slate=mat(0x183b55);
+  const keep=group(citadel,0,0,-.58);
+  for(let i=0;i<4;i++){
+    const y=.86+i*1.28,w=2.4-i*.43;
+    box(keep,i?trim:stone,0,y+.56,0,w,1.16,w*.8);
+    box(keep,gold,0,y+.11,0,w+.13,.08,w*.8+.13);
+    for(let side=0;side<4;side++){
+      const face=group(keep,0,y,0);face.rotation.y=side*Math.PI/2;
+      const extent=side%2?w*.8:w,d=side%2?w*.5:w*.4;
+      for(let j=-1;j<=1;j++){
+        box(face,slate,j*extent*.31,.63,d,extent*.23,.71,.06);
+        box(face,lit,j*extent*.31,.64,d+.035,extent*.15,.55,.02);
+        box(face,lacquer,j*extent*.31,.64,d+.055,.032,.58,.03);
+      }
+      for(const s of [-1,1])box(face,lacquer,s*extent*.485,.6,d,.09,1.2,.09);
+    }
+    const storey=group(keep,0,y+1.12,0);
+    roof(storey,-.065,w+.93,w*.8+.85,.61,gold);
+    roof(storey,0,w+.95,w*.8+.87,.6,slate);
+  }
+  cyl(keep,gold,0,6.58,0,.018,.14,.62);
+  for(const angle of [0,1.13])geom(keep,new T.TorusGeometry(.46,.036,6,32),gold,0,7,0).rotation.y=angle;
+  geom(keep,new T.OctahedronGeometry(.24),mint,0,7,0);
+  glow(keep,0,7,0,3,0x84fff2,.7);
+  for(const side of [-1,1]){
+    const x=side*1.09;
+    for(let i=0;i<9;i++){
+      pine(citadel,side*(3.33+.29*Math.sin(i*2)),.73,i*.43-1.72,.74+i%4*.25);
+      if(i<5)pine(citadel,side*(1+i*.37),.75,2.56+.1*Math.sin(i),.64+i%3*.19);
+    }
+    box(citadel,trim,x,1.74,1.94,.48,1.89,.64);
+    box(citadel,lacquer,x,1.96,2.28,.36,1.21,.055);
+    box(citadel,gold,x,2.12,2.32,.19,.19,.05).rotation.z=.785;
+    lantern(citadel,side*.72,2.02,2.31,1.22);
+    for(let i=0;i<8;i++)box(citadel,trim,side*2.55,2.38,i*.44-1.53,.37,.29,.24);
+  }
+  roof(group(citadel,0,2.69,1.91),0,3.13,1.42,.58,slate);
+  for(let i=0;i<8;i++) box(citadel,trim,0,.83-i*.016,2.0+i*.25,1.22,.085,.29);
+
+  // Separate playable room behind the gate; no camera at the harbor can see this set.
+  const roomX=220, hall=group(scene,roomX,0,0);
+  box(hall,stone,0,-.18,0,7.4,.36,6.2);
+  for(let i=-3;i<=3;i++) for(let j=-2;j<=2;j++)
+    box(hall,(i+j)%2?trim:mat(0xb9b49f),i,.012,j, .985,.035,.98);
+  box(hall,stone,0,1.18,-2.8,7.25,2.36,.32);
+  for(const x of [-3.5,3.5]) {
+    box(hall,stone,x,.56,0,.28,1.12,5.6);
+    for(const z of [-2.5,-.5,1.6]) { cyl(hall,trim,x,1.3,z,.24,.27,2.6,8);lantern(hall,x*.92,1.55,z,1.3); }
+  }
+  box(hall,redRoof,0,.061,.55,.98,.025,3.4);
+  for(let i=-2;i<=2;i++) {
+    box(hall,royal,i*1.35,1.52,-2.57,.63,1.12,.045);
+    box(hall,lit,i*1.35,1.62,-2.53,.12,.64,.02);
+  }
+  const counter=group(hall,-2.17,0,.26), archive=group(hall,0,0,-2.17),library=group(hall,2.45,0,-.15);
+  box(counter,timber,0,.45,0,1.52,.89,.54);
+  for(let i=0;i<4;i++) cyl(counter,mat(0xdcac55),-.45+i*.27,.94,-.02,.106,.09,.08,8);
+  box(archive,timber,0,.47,0,1.53,.9,.55);
+  box(archive,plaster,0,.95,.04,.94,.045,.37);
+  for(let i=0;i<3;i++) box(library,timber,0,.30+i*.34,0,1.16,.08,.53);
+  for(let i=0;i<10;i++) box(library,i%2?royal:redRoof,-.45+i*.098,.78,0,.069,.31,.32);
+  // Spread the masonry, furniture and floor out without stretching props or visitors.
+  for(const prop of hall.children){
+    prop.position.x*=hallScale.x;prop.position.z*=hallScale.z;
+    if(prop===hall.children[0] || (prop.geometry===unitBox && (
+      prop.scale.x>3.3 || prop.scale.z>3 || (prop.scale.x===.985 && prop.scale.z===.98)))){
+      prop.scale.x*=hallScale.x;prop.scale.z*=hallScale.z;
+    }
+  }
+  for(const side of [-1,1]){
+    for(let i=0;i<3;i++){
+      const x=side*2.8,z=-3.7+i*2.4;
+      cyl(hall,trim,x,1.2,z,.21,.29,2.35,10);
+      cyl(hall,ochre,x,2.4,z,.37,.30,.21,10);
+      lantern(hall,x*.91,1.79,z+.19,1.05);
+    }
+    box(hall,royal,side*4.75,.061,0,1.2,.03,4.5);
+  }
   pavilion(town,-.06,.78,-.43,1.08,redRoof,true);
   pavilion(town,-1.32,.71,.36,.57,redRoof);
   pavilion(town,1.29,.72,.24,.59,jade);
@@ -214,6 +344,24 @@ export function makeScene(root) {
   booth(shore,-.92,.76,blueRoof,.3);
   const greens=[mat(0x47754a),mat(0x749251),mat(0xc88778)];
   const road=mat(0xd9b788);
+  for(const route of [northRoad,orchardRoad]) {
+    for(let i=1;i<route.length;i++) {
+      const [ax,az]=route[i-1],[bx,bz]=route[i];
+      const paving=box(scene,road,(ax+bx)/2,.66,(az+bz)/2,.82,.075,Math.hypot(bx-ax,bz-az)+.25);
+      paving.rotation.y=Math.atan2(bx-ax,bz-az);
+    }
+  }
+  // West orchard and east workshops make the expanded land readable at walking scale.
+  for(let i=0;i<12;i++){
+    const x=-9.6+(i%3)*1.13,z=-8.65+Math.floor(i/3)*1.03;
+    if(Math.abs(x+7.8)<.50)continue;
+    cyl(scene,post,x,.99,z,.058,.095,.69,7);
+    const crown=geom(scene,new T.IcosahedronGeometry(.52,1),greens[i%3===0?2:1],x,1.58,z);
+    crown.scale.set(1.13,.92,1.06);
+  }
+  for(const [x,z,s] of [[-5.9,-8.2,.89],[6.3,-7.5,1.12],[8.1,-6,.97],[9.4,-7.5,.78],[5.8,-9.2,.77]])
+    pavilion(scene,x,.65,z,s,x<0?redRoof:jade);
+  booth(scene,-8.9,-8.75,redRoof,.38);
   for(const [x,z,w,d] of [[0,-1.0,1.18,5.1],[-2.6,.05,4.5,.91],[2.7,.27,4.6,.91],[-4,-2.3,1.05,3.8],[4.1,-2.4,1.05,3.9],[0,-4.0,9.2,.86]]) {
     box(mainland,road,x,.65,z+1.65,w,.039,d);
   }
@@ -247,9 +395,9 @@ export function makeScene(root) {
   for(const [rx,rz,height,size] of ranges) {
     const ridge=group(scene,rx,-1,rz);
     for(let p=0;p<5;p++) {
-      const peak=geom(ridge,new T.DodecahedronGeometry(1,0),mat(p%2?0x324768:0x263652), (p-2)*2,1.3+(p%3)*.55,Math.sin(p)*1.5);
-      peak.scale.set(size*(2.6+p*.2),height*(.25+(p*3%5)*.065),size*(2+p*.09));
-      peak.rotation.set(.41,p*.58,.20+p*.12);
+      const peak=geom(ridge,new T.IcosahedronGeometry(1,1),mat(p%2?0x719895:0x517888), (p-2)*2,.3,Math.sin(p)*1.5);
+      peak.scale.set(size*(2.6+p*.2),height*(.18+(p*3%5)*.052),size*(2+p*.09));
+      peak.rotation.set(.17,p*.58,.13);
     }
   }
   scene.fog=new T.FogExp2(0x8196aa,.012);
@@ -267,6 +415,34 @@ export function makeScene(root) {
       for(const x of [-w*.49,w*.49]) box(part,post,x,.40,z,.067,.81,.067);
     }
   }
+  // The three harbors have distinct silhouettes even when no labels are visible.
+  const [pearls,wind,stars]=offshore;
+  for(const [i,land] of offshore.entries()) {
+    const {x,z}=fisheries[i+1];
+    pier(x,z-1.24,x,z+.20,.83);
+    pavilion(land,-1.32,.68,.13,.82,[jade,redRoof,blueRoof][i]);
+    for(let k=0;k<8;k++) pine(land,-2.4+k*.57,.69,-1.2+.32*Math.sin(k*2),.73+k%3*.31);
+    for(let k=0;k<5;k++) box(land,ochre,-1.15+k*.27,.72,1.05,.26,.055,.32);
+  }
+  for(let k=0;k<3;k++){
+    const raft=group(pearls,1.2+k*.67,.12,2.35+k%2*.32);
+    for(const x of [-.23,.23]) box(raft,timber,x,0,0,.07,.07,1.16);
+    for(let i=0;i<4;i++) {
+      box(raft,ochre,0,.04,i*.29-.44,.64,.055,.066);
+      cyl(raft,mat(0xe29c86),.22,.10,i*.29-.44,.065,.06,.105,8);
+    }
+  }
+  cyl(wind,plaster,.69,1.61,-.12,.49,.82,1.87,10);
+  cyl(wind,redRoof,.69,2.68,-.12,.016,.70,.51,10);
+  const windHub=new T.Vector3(wind.position.x+.69,2.19,wind.position.z+.48);
+  cyl(stars,mat(0x747596),.58,1.03,-.14,.88,1.12,.67,12);
+  geom(stars,new T.SphereGeometry(.82,16,8,0,Math.PI*2,0,Math.PI/2),blueRoof,.58,1.37,-.14);
+  const brass=mat(0xe1b25e);
+  for(let i=0;i<3;i++) {
+    const ring=geom(stars,new T.TorusGeometry(.43,.024,5,36),brass,.58,2.42,-.14);
+    ring.rotation.set(.44+i*.93,i*.76,.4);
+  }
+  for(let i=0;i<6;i++) lantern(stars,-1.35+i*.46,1.04,1.33,.68);
   for(const points of paths) {
     const full=[initial,...points];
     for(let i=1;i<full.length;i++) pier(...full[i-1], ...full[i]);
@@ -275,6 +451,24 @@ export function makeScene(root) {
   for(const x of [-.68,.68]) lantern(scene,x,1.14,3.63,.77);
   const moon = geom(scene,new T.SphereGeometry(1.1,18,14),new T.MeshBasicMaterial({color:0xffedcb,fog:false}),10,7,-33);
   const moonHalo=glow(scene,moon.position.x,moon.position.y,moon.position.z,7,0xffd6a1,.53);
+  const sun=geom(scene,new T.SphereGeometry(1.46,18,14),new T.MeshBasicMaterial({color:0xffdc87,fog:false}),0,0,0);
+  const sunHalo=glow(scene,0,0,0,8,0xffb569,.58);
+  // Distant banks are rendered in one batch with the rest of the static scenery.
+  for(let i=0;i<9;i++){
+    const a=i*2.399, x=Math.cos(a)*37,z=Math.sin(a)*36;
+    for(let j=0;j<4;j++) {
+      const cloud=geom(scene,new T.IcosahedronGeometry(1,1),mat(0xf6ead7),x+j*1.12,6.7+i%3+(j%2)*.39,z);
+      cloud.scale.set(1.7+j%2,.62+(j%3)*.21,1.03);
+    }
+  }
+  const starGeo=new T.BufferGeometry(), starCoords=[];
+  for(let i=0;i<310;i++) {
+    const y=.03+.96*(i+.5)/310, span=66*Math.sqrt(1-y*y), a=i*2.39996;
+    starCoords.push(Math.cos(a)*span,66*y,Math.sin(a)*span);
+  }
+  starGeo.setAttribute('position',new T.Float32BufferAttribute(starCoords,3));
+  const skyStars=new T.Points(starGeo,new T.PointsMaterial({color:0xe1ecff,size:.145,transparent:true,depthWrite:false,fog:false}));
+  scene.add(skyStars);
   // The harbor's static opaque scenery is batched by material; walkers and sails stay independent.
   scene.updateMatrixWorld(true);
   const staticBatches=new Map(), retired=new Set();
@@ -296,11 +490,30 @@ export function makeScene(root) {
     }
     for(const {geometry} of batch) geometry.dispose();
   }
+  const altar=group(hall,0,.05,.06);
+  cyl(altar,royal,0,.22,0,.55,.74,.43,10);
+  cyl(altar,gold,0,.49,0,.64,.59,.11,10);
+  const heart=geom(altar,new T.OctahedronGeometry(.33),mint,0,1.15,0);
+  const aura=glow(altar,0,1.15,0,3,0x62ffff,.82);
+  for(let i=0;i<2;i++)geom(altar,new T.TorusGeometry(.54,.028,6,32),gold,0,1.15,0).rotation.y=i*1.54;
+  const rotor=group(scene,windHub.x,windHub.y,windHub.z);
+  for(let i=0;i<4;i++){
+    const arm=group(rotor,0,0,0);arm.rotation.z=i*Math.PI/2+.45;
+    box(arm,timber,0,.55,0,.05,1.15,.055);
+    box(arm,plaster,.11,.77,.006,.20,.72,.035);
+    for(let j=0;j<3;j++) box(arm,ochre,.11,.53+j*.20,.034,.21,.028,.022);
+  }
 
   function boat(color,s) {
     const craft=group(scene,0,0,0); craft.scale.setScalar(s);
-    const hull=cyl(craft,mat(color),0,.18,0,.41,.30,.23,6); hull.scale.z=2.42;
-    const rim=cyl(craft,ochre,0,.29,0,.40,.39,.08,6); rim.scale.z=2.43;
+    const outline=new T.Shape();
+    outline.moveTo(0,-1.13);outline.quadraticCurveTo(.54,-.50,.38,.69);
+    outline.quadraticCurveTo(.33,.99,0,1.02);outline.quadraticCurveTo(-.33,.99,-.38,.69);
+    outline.quadraticCurveTo(-.54,-.50,0,-1.13);
+    const hullGeo=new T.ExtrudeGeometry(outline,{depth:.18,bevelEnabled:true,bevelSize:.058,bevelThickness:.06,bevelSegments:2,curveSegments:8});
+    hullGeo.rotateX(-Math.PI/2);geom(craft,hullGeo,mat(color),0,.09,0);
+    const deck=new T.ShapeGeometry(outline);deck.rotateX(-Math.PI/2);deck.scale(.90,1,.94);
+    geom(craft,deck,ochre,0,.335,0);
     box(craft,post,0,.60,.08,.076,.76,.072);
     box(craft,timber,0,.42,-.21,.52,.26,.55);
     const sailGeo=new T.BufferGeometry();
@@ -308,7 +521,14 @@ export function makeScene(root) {
     sailGeo.computeVertexNormals();
     const cloth=mat(color===0x764c46?0xc78b61:0xd4c39c);
     cloth.side=T.DoubleSide;
-    geom(craft,sailGeo,cloth,0,0,0);
+    const sail=geom(craft,sailGeo,cloth,0,.01,0);sail.scale.set(1.25,1.43,1.13);
+    box(craft,post,0,.97,.08,.044,1.08,.045);
+    box(craft,redRoof,.12,1.47,.08,.24,.095,.018);
+    for(const side of [-1,1]) {
+      box(craft,jade,side*.253,.43,-.21,.025,.12,.32);
+      const rail=box(craft,timber,side*.32,.39,.1,.032,.045,.96);rail.rotation.y=side*.06;
+    }
+    box(craft,blueRoof,0,.59,-.23,.61,.065,.61);
     lantern(craft,0,.44,.64,.57);
     const wake=geom(craft,new T.PlaneGeometry(.85,2.15),new T.ShaderMaterial({transparent:true,depthWrite:false,
       vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -317,7 +537,9 @@ export function makeScene(root) {
     wake.rotation.x=-Math.PI/2;
     return craft;
   }
-  const boats=[boat(0x764c46,1.11),boat(0x3e6067,.82),boat(0x72483b,.91)];
+  const boats=[boat(0x764c46,1.11),boat(0x3e6067,.82),boat(0x72483b,.91),boat(0x286761,.98)];
+  const fleet=createFleet(), helm={active:false,target:null,steer:0,thrust:0};
+  const water=(x,z)=>navigable(x,z,coasts);
   const ripple=(x,z,t)=>sea.uniform.tap.value.set(x,z,t);
   const wildlife=createWildlife(scene,ripple);
   const fishingPole=group(scene,5.25,.77,2.64);
@@ -326,7 +548,8 @@ export function makeScene(root) {
   line.frustumCulled=false;scene.add(line);
   const linePoints=new T.BufferAttribute(new Float32Array(9),3);line.geometry.setAttribute('position',linePoints);
   const float=geom(scene,new T.SphereGeometry(.126,10,7),mat(0xff7649,.39),0,0,0);
-  const caught=geom(scene,new T.SphereGeometry(.22,10,7),mat(0xffd49a,.22),0,0,0);caught.scale.set(1.6,.62,.55);
+  let caught=fishMesh(fishSpecies[0]), activeZone=fisheries[0];
+  scene.add(caught);
   let fishing='idle', landedAt=-10, castAt=-10;
   function courier(color, size, letter=false) {
     const person=group(scene,0,0,0); person.scale.setScalar(size);
@@ -352,25 +575,96 @@ export function makeScene(root) {
     const feet=[-.076,.076].map(x=>box(body,post,x,.084,0,.08,.153,.081));
     return {person,body,feet};
   }
-  const leader=courier(0x3c9998,1.18,true), walkers=[courier(0x6cabb0,.80),courier(0xd67e70,.79)];
+  const leader=courier(0x3c9998,1.18,true);
+  const streets=[[-5,.63,-3.7,.63],[-4.7,2.55,-2.3,2.55],[.17,-3.1,.17,-1.1],[2.3,2.6,4.5,2.6],[4.15,-3.5,4.15,-1.7],[-2.3,-3.91,-.8,-3.91]];
+  const walkers=streets.map((_,i)=>({...courier([0x6cabb0,0xd67e70,0xc2a15e,0x638b69,0x8772a3,0xaf7762][i],.86),p:i%2,to:i%2,wait:i}));
+  // Work props belong to the resident, not the street. Porters unload their
+  // parcel at the pier and lantern keepers take their lamps out at dusk.
+  const trades=['vendor','porter','scribe','porter','keeper','vendor'];
+  walkers.forEach((w,i)=>{
+    const prop=group(w.body,0,.34,.19);
+    if(trades[i]==='keeper') lantern(prop,.17,-.03,0,.82);
+    else if(trades[i]==='scribe'){
+      box(prop,plaster,0,0,0,.30,.03,.19);
+      box(prop,post,.09,.06,.01,.015,.15,.015).rotation.z=-.35;
+    } else {
+      box(prop,ochre,0,.03,.025,.31,.17,.21);
+      box(prop,trades[i]==='porter'?plaster:jade,0,.03,.025,.054,.178,.218);
+    }
+    w.prop=prop;
+  });
+  const courtier=courier(0xdba357,1), visitor=courier(0x3c9998,1.14,true);
+  stand(courtier,roomX-2.18*hallScale.x,.04,-.22*hallScale.z,0);
+  const avatar={x:0,z:2.05,dest:null}, captain=fleet.at(-1);
   const fishingKeeper=courier(0xa47845,.89), receiver=courier(0x6379ab,.91);
   function stand(h,x,y,z,heading,step=0) {
     h.person.position.set(x,y,z); h.person.rotation.y=heading;
     h.body.position.y=Math.abs(step)*.041;
     h.feet[0].position.z=step*.10; h.feet[1].position.z=-step*.10;
   }
-  const mark = new T.Vector3(), look=new T.Vector3(), cameraDirection=new T.Vector3(), duskTint=new T.Color(0xf7ae79);
-  const preset={home:[-.20,.68,0,-.55,1],pier:[-.46,.42,0,2.55,.37],fish:[.91,.41,6.05,3.55,.29]};
-  let width=0,height=0, pose=[...preset.home], goal=[...pose], tracking=false, duskLevel=.25, duskTarget=.25, camDirty=true;
+  const mark = new T.Vector3(), look=new T.Vector3(), cameraDirection=new T.Vector3();
+  const preset={home:[-.21,.55,0,-5.65,1.58],fort:[.27,.28,2.8,-14,1.14],atlas:[-.26,.96,0,-6,2.48],pier:[-.46,.42,0,2.55,.37]};
+  const swim={active:false,diving:false,x:-2,z:6.1,h:0,target:null};
+  const diver=group(scene,0,0,0), suit=mat(0x193c58), yellow=mat(0xffb535);
+  geom(diver,new T.SphereGeometry(.24,16,12),yellow,0,0,.32);
+  geom(diver,new T.SphereGeometry(.22,14,8),jade,0,.025,.39).scale.z=.87;
+  geom(diver,new T.SphereGeometry(1,12,10),suit,0,0,-.04).scale.set(.19,.17,.39);
+  cyl(diver,yellow,0,.15,-.06,.095,.095,.42).rotation.x=Math.PI/2;
+  const fins=[-1,1].map(side=>{
+    box(diver,suit,side*.25,.03,.12,.11,.12,.4).rotation.y=side*.53;
+    return box(diver,mint,side*.13,0,-.51,.17,.06,.42);
+  });
+  let reef,weather=-1;
+  const drops=[];
+  for(let i=0;i<960;i++){
+    const x=Math.random()*26-13,y=Math.random()*24-12,z=Math.random()*26-13;
+    drops.push(x,y,z,x-.08,y+.39,z);
+  }
+  const shower=new T.LineSegments(new T.BufferGeometry(),new T.LineBasicMaterial({color:0xb9e7ff,transparent:true,depthWrite:false}));
+  const rainPos=new T.Float32BufferAttribute(drops,3);
+  shower.geometry.setAttribute('position',rainPos);shower.frustumCulled=false;scene.add(shower);
+  const overcast=new T.Color(.32,.43,.53);
+  const hour=localHour(), initialNight=skyAt(hour).night>.5;
+  const clock={wallHour:hour,worldHour:hour,hourOffset:0,skipHours:0};
+  const daySky=new T.Color(0xaed9e6), nightSky=new T.Color(0x101a38);
+  const dayLight=new T.Color(0xffe5b0), nightLight=new T.Color(0x829ce8);
+  scene.background=daySky.clone();
+  const sunset=new T.Color(0xe6a684);
+  let width=0,height=0, pose=[...preset.home], goal=[...pose], tracking=false, duskLevel=+initialNight,camDirty=true;
+  let lastTime=0,inside=false,aimY=2.28,targetY=2.28;
+  const clockLabel=root.querySelector('[data-camera=sun]');
   function view(which, stopIndex) {
+    const wasInside=inside;
+    targetY=which==='fort'?4.42:which==='home'?2.28:.45;
+    inside=which==='court';helm.active=which==='sail';
+    if(swim.diving)scene.add(diver);
+    swim.active=which==='swim';swim.diving=false;swim.target=null;
+    helm.target=null;helm.steer=helm.thrust=0;
     tracking=which==='follow';
-    if(tracking) {
+    if(swim.active){
+      Object.assign(swim,{x:-2,z:6.1,h:0});
+      goal=[Math.PI,.33,swim.x,swim.z,.24];
+    } else if(inside) {
+      avatar.x=0;avatar.z=2.05*hallScale.z;avatar.dest=null;
+      goal=[.02,.79,roomX,avatar.z,.54];pose=[...goal];camDirty=true;
+    } else if(helm.active) {
+      goal=[-.16,.50,captain.x,captain.z,.62];
+    } else if(tracking) {
       const stop=stops[stopIndex];
       goal=[stopIndex===2?.64:-.48,.40,stop.x,stop.z,.35];
+    } else if(which==='offshore') {
+      const bay=dolphinWaters.find(w=>w.offshore);
+      goal=[.36,.39,bay.x,bay.z,.58];
+    } else if(which==='fish') {
+      activeZone=stopIndex;
+      fishingPole.position.set(activeZone.x,.77,activeZone.z);
+      goal=activeZone.id==='harbor'?[.34,.48,activeZone.x+.42,activeZone.z+.47,.37]
+        :[-.32,.48,activeZone.x+.28,activeZone.z-.5,.51];
     } else if(which==='site') {
       const stop=stops[stopIndex];
       goal=[stopIndex===2?.63:-.42,.43,stop.x,stop.z,.34];
     } else goal=[...(preset[which] || preset.home)];
+    if(wasInside && !inside) {pose=[...goal];camDirty=true;}
   }
   function orbit(dx,dy) {
     tracking=false;
@@ -378,11 +672,26 @@ export function makeScene(root) {
     goal=[pose[0]+Math.atan2(Math.sin(yaw-pose[0]),Math.cos(yaw-pose[0])),
       T.MathUtils.clamp(goal[1]+dy*.004,.25,1.1),goal[2],goal[3],goal[4]];
   }
+  // Move in the camera's horizontal basis, not the ship's heading. Vertical
+  // screen motion covers more sea at shallow angles than in a top-down view.
+  function pan(dx,dy) {
+    if(!height || inside || helm.active || tracking)return;
+    const [yaw,pitch]=pose;
+    const distance=camera.position.distanceTo(look);
+    const units=2*distance*Math.tan(camera.fov*Math.PI/360)/height;
+    const right=-dx*units, forward=-dy*units/Math.max(.35,Math.sin(pitch));
+    goal[2]=T.MathUtils.clamp(goal[2]+right*Math.cos(yaw)+forward*Math.sin(yaw),-30,30);
+    goal[3]=T.MathUtils.clamp(goal[3]-right*Math.sin(yaw)+forward*Math.cos(yaw),-30,30);
+  }
   function updateCamera(immediate, position) {
     if(tracking && position) {
       goal[2]=position[0]; goal[3]=position[1];
     }
     let moving=camDirty;
+    if(aimY!==targetY) {
+      aimY=immediate || Math.abs(aimY-targetY)<.005?targetY:T.MathUtils.lerp(aimY,targetY,.17);
+      moving=true;
+    }
     for(let i=0;i<pose.length;i++) {
       if(Math.abs(goal[i]-pose[i])<=.001 && pose[i]===goal[i]) continue;
       pose[i]=immediate || Math.abs(goal[i]-pose[i])<.003 ? goal[i] : T.MathUtils.lerp(pose[i],goal[i],.17);
@@ -390,11 +699,13 @@ export function makeScene(root) {
     }
     if(!moving) return false;
     const [yaw,pitch,x,z,zoom]=pose;
-    const distance=(width/height>=1.35?19:Math.max(20,17/(width/height)))*zoom;
+    const distance=swim.active?T.MathUtils.clamp(zoom*15,2.9,swim.diving?6:10):
+      (width/height>=1.35?19:Math.max(20,17/(width/height)))*zoom;
     const h=distance*Math.cos(pitch);
-    look.set(x,.45,z);
+    look.set(x,swim.active?(swim.diving?-3.74:0):aimY,z);
     cameraDirection.set(Math.sin(yaw)*h,Math.sin(pitch)*distance,Math.cos(yaw)*h);
     camera.position.copy(look).add(cameraDirection);
+    if(swim.diving) camera.position.y=Math.min(-.35,camera.position.y);
     camera.lookAt(look);camera.updateMatrixWorld();
     camDirty=false;
     return true;
@@ -418,56 +729,149 @@ export function makeScene(root) {
     i%3===0?0xb1e8f6:0xffce7a,.21));
   function render(time, position, traveling, heading, immediate) {
     if(!width || !height) return;
+    const dt=Math.min(.1,Math.max(0,time-lastTime));lastTime=time;
+    const now=new Date();
+    advanceClock(clock,localHour(now),dt,immediate);
+    const day=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())/86400000;
+    const front=weatherAt(clock.worldHour,day,weather);
+    const minutes=Math.floor(clock.worldHour*60),pad=n=>String(n).padStart(2,'0');
+    const status=(clock.hourOffset||clock.skipHours?'预览 ':'当地 ')+pad(Math.floor(minutes/60))+':'+pad(minutes%60)+' · '+front.name;
+    const dial=root.querySelector('[data-sky-toggle]');
+    if(dial.textContent!==status) {
+      dial.textContent=status;
+      root.querySelector('[data-hour]').value=minutes;
+    }
+    const sky=skyAt(clock.worldHour);duskLevel=sky.night;
+    const skyName=sky.twilight>.48?(clock.worldHour<12?'晨曦':'晚霞'):duskLevel>.5?'夜晚':'白天';
+    const skyLabel=(duskLevel>.5?'☾ ':'☀ ')+skyName;
+    if(clockLabel.textContent!==skyLabel) clockLabel.textContent=skyLabel;
+    clockLabel.setAttribute('aria-pressed',String(clock.skipHours>0?skyAt(clock.worldHour+clock.skipHours).night>.5:duskLevel>.5));
+    stepFleet(fleet,dt,water,helm);
+    if(helm.active) {goal[2]=captain.x;goal[3]=captain.z;}
+    leader.person.visible=!swim.active;
+    diver.visible=swim.active;
+    if(swim.active) {
+      swimStep(swim,dt,pose[0],helm);
+      goal[2]=swim.x;goal[3]=swim.z;
+      diver.position.set(swim.x,swim.diving?-3.65+.07*Math.sin(time*2):waveHeight(swim.x,swim.z,time,front.swell)+.065,swim.z);
+      diver.rotation.y=swim.h;
+      fins.forEach((fin,i)=>fin.rotation.x=Math.sin(time*7+i*Math.PI)*.55);
+    }
+    if(inside){
+      heart.visible=aura.visible=!!swim.lit;
+      heart.rotation.y=time*1.6;
+      altar.rotation.y=time*.6;
+    }
+    if(inside){goal[2]=roomX+avatar.x*.82;goal[3]=avatar.z*.74;}
     const moving=updateCamera(immediate, position);
-    duskLevel=immediate?duskTarget:T.MathUtils.lerp(duskLevel,duskTarget,.09);
+    if(swim.diving){
+      reef.update(time,dt,swim,duskLevel,swim.mask);
+      renderer.render(reef.scene,camera);
+      return moving;
+    }
     sea.uniform.night.value=duskLevel;
     sea.uniform.time.value=time;
-    key.intensity=1.75-duskLevel*.93;
-    lamp.intensity=1.28-duskLevel*.32;
-    moon.material.color.set(0xffedcb).lerp(duskTint,duskLevel);
-    moonHalo.material.opacity=.53-duskLevel*.19;
-    const tide=Math.sin(time*.53)*.12;
-    wildlife(time,duskLevel);
+    const cloud=inside?0:front.cloud;
+    scene.background.copy(daySky).lerp(nightSky,duskLevel).lerp(sunset,sky.twilight*.78).lerp(overcast,cloud*(1-.78*duskLevel));
+    scene.fog.color.copy(scene.background);
+    // Keep fog in the distance even when portrait framing pulls the camera back.
+    const framing=Math.max(1,camera.position.distanceTo(look)/24);
+    scene.fog.density=inside?.012:(.009+front.mist*.017)/framing;
+    sea.uniform.horizon.value.copy(scene.background);
+    sea.uniform.swell.value=front.swell;
+    sea.uniform.cloud.value=cloud;
+    sea.uniform.mist.value=front.mist/framing;
+    shower.visible=!inside && front.rain>0;
+    if(shower.visible){
+      shower.position.copy(camera.position).lerp(look,.53);
+      shower.material.opacity=.24+front.rain*.4;
+      shower.geometry.setDrawRange(0,2*Math.ceil(front.rain*drops.length/6));
+      for(let i=0;i<rainPos.count;i+=2){
+        const y=12-((drops[i*3+1]+12+time*12)%24);
+        rainPos.setY(i,y);rainPos.setY(i+1,y+.39);
+      }
+      rainPos.needsUpdate=true;
+    }
+    key.color.copy(dayLight).lerp(nightLight,duskLevel);
+    key.intensity=(1.40-duskLevel*.95)*(1-cloud*.68);
+    lamp.intensity=1.02-duskLevel*.62;
+    lit.emissiveIntensity=.07+duskLevel*1.9;
+    skyStars.material.opacity=duskLevel*duskLevel*.93*(1-cloud);
+    rotatingLight.visible=duskLevel>.4;
+    rotor.rotation.z=time*.48;
+    sun.position.set(36*Math.cos(sky.angle),27*sky.elevation,-30);
+    moon.position.set(-sun.position.x,-sun.position.y,-29);
+    key.position.set(sun.position.x*(1-2*duskLevel),5+Math.abs(sun.position.y),-8);
+    sunHalo.position.copy(sun.position);moonHalo.position.copy(moon.position);
+    sun.visible=sunHalo.visible=sun.position.y>-.8 && cloud<.6;
+    moon.visible=moonHalo.visible=moon.position.y>-.8 && cloud<.6;
+    const tide=(x,z)=>waveHeight(x,z,time,front.swell);
+    wildlife(time,duskLevel,dt,captain,tide);
     rotatingLight.rotation.y=-.95+time*.38;
     for(let i=0;i<boats.length;i++) {
-      const angle=time*(.093-i*.012)+i*2.2, r=3.8+i*.8, z=6.15+i*.39;
-      const b=boats[i], x=Math.cos(angle)*r, dz=Math.sin(angle)*.85;
-      b.position.set(x,.09+tide+.085*Math.sin(time*2+i),z+dz);
-      b.rotation.set(.10*Math.sin(time*1.7+i),Math.atan2(-Math.sin(angle)*r,Math.cos(angle)*.85),.08*Math.sin(time*1.4+i));
+      const b=boats[i],ship=fleet[i];
+      const dx=Math.sin(ship.h)*.7,dz=Math.cos(ship.h)*.7;
+      b.position.set(ship.x,.09+tide(ship.x,ship.z),ship.z);
+      b.rotation.set((tide(ship.x-dx,ship.z-dz)-tide(ship.x+dx,ship.z+dz))*.52,ship.h,.055*Math.sin(time*1.4+i),'YXZ');
     }
     walkers.forEach((h,i)=>{
-      const x=i ? 4.95 : -4.92, z=.55+i*.45+(Math.sin(time*.58+i)*.42);
-      stand(h,x,.79,z,Math.cos(time*.58+i)>=0?0:Math.PI,Math.sin(time*8+i)*.7);
+      const [ax,az,bx,bz]=streets[i],delta=h.to-h.p;
+      if(Math.abs(delta)<.015) {
+        h.wait-=dt;
+        if(h.wait<=0){h.to=duskLevel>.8 && i%2===0?0:1-h.to;h.wait=2+Math.random()*6;}
+      } else h.p+=Math.sign(delta)*Math.min(Math.abs(delta),dt*.29);
+      stand(h,ax+(bx-ax)*h.p,.79,az+(bz-az)*h.p,Math.atan2(bx-ax,bz-az)+(delta<0?Math.PI:0),Math.abs(delta)>.015?Math.sin(time*8+i)*.7:0);
+      h.prop.visible=trades[i]==='keeper'?duskLevel>.42:trades[i]==='porter'?h.to===1:true;
+      if(Math.abs(delta)<.015 && trades[i]!=='keeper'){
+        h.prop.rotation.x=.18*Math.sin(time*2+i);
+        h.body.rotation.x=.08+.08*Math.sin(time*2+i);
+      } else h.body.rotation.x=0;
     });
     const [x,z] = position;
     const onLanding=z< -3.4 ? .79 : z<1.25 && Math.abs(x)>2 ? .81 : .66;
     stand(leader,x,onLanding,z,heading,traveling?Math.sin(time*17):0);
-    stand(fishingKeeper,5.35,.65,2.64,1.05,.04*Math.sin(time*2));
+    if(helm.active) stand(leader,captain.x,.36+tide(captain.x,captain.z),captain.z,captain.h);
+    if(inside) {
+      let direction=Math.PI,walking=false;
+      if(avatar.dest){
+        const [tx,tz]=avatar.dest,dx=tx-avatar.x,dz=tz-avatar.z,len=Math.hypot(dx,dz);
+        const step=immediate?len:Math.min(len,dt*2.8);
+        if(len>.01){avatar.x+=dx/len*step;avatar.z+=dz/len*step;direction=Math.atan2(dx,dz);walking=true;}
+        else avatar.dest=null;
+      }
+      stand(visitor,roomX+avatar.x,.09,avatar.z,direction,walking?Math.sin(time*11):0);
+    }
+    const dx=activeZone.x-fisheries[0].x,dz=activeZone.z-fisheries[0].z;
+    stand(fishingKeeper,activeZone.x+.10,.65,activeZone.z,1.05,.04*Math.sin(time*2));
     stand(receiver,.43,.81,-3.15,.08,.065*Math.sin(time*2.5));
     fishingPole.visible=fishing!=='idle';
     line.visible=float.visible=fishing!=='idle' && fishing!=='ready' && fishing!=='result';
     if(line.visible) {
       const u=Math.min(1,(time-castAt)*2.7), splash=fishing==='bite'?Math.sin(time*27)*.095:Math.sin(time*4)*.025;
-      float.position.set(5.7+u*1.7,.09+Math.sin(Math.PI*u)*.84+splash,2.75+u*1.68);
-      linePoints.setXYZ(0,5.82,1.8,2.78);linePoints.setXYZ(1,(5.82+float.position.x)/2,.51,(2.78+float.position.z)/2);
+      float.position.set(dx+5.7+u*1.7,.09+Math.sin(Math.PI*u)*.84+splash,dz+2.75+u*1.68);
+      float.position.y+=tide(float.position.x,float.position.z);
+      linePoints.setXYZ(0,dx+5.82,1.8,dz+2.78);linePoints.setXYZ(1,(dx+5.82+float.position.x)/2,.51,(dz+2.78+float.position.z)/2);
       linePoints.setXYZ(2,float.position.x,float.position.y,float.position.z);linePoints.needsUpdate=true;
     }
     caught.visible=fishing==='result' && time-landedAt<1.7;
     if(caught.visible) {
       const u=Math.min(1,(time-landedAt)*.78);
-      caught.position.set(7.35-u*1.91,.17+Math.sin(u*Math.PI)*1.66+u*.67,4.4-u*1.51);
-      caught.rotation.set(time*5,time*7,time*3);
+      caught.position.set(dx+7.35-u*1.91,.17+Math.sin(u*Math.PI)*1.66+u*.67,dz+4.4-u*1.51);
+      caught.rotation.set(.16,1.9+u*.6,.18*Math.sin(time*8));
     }
     for(let i=0;i<motes.length;i++) {
       motes[i].position.set(Math.sin(i*2.39+time*.12)*(2.1+i*.26),1.28+(i%7)*.38+Math.sin(i+time*.7)*.15,-5.7+i%5*1.47);
-      motes[i].material.opacity=.24+.21*Math.sin(i+time*.58);
+      motes[i].material.opacity=duskLevel*(.24+.21*Math.sin(i+time*.58));
     }
     renderer.render(scene,camera);
     return moving;
   }
   function dispose() {
     const geometries=new Set(), materials=new Set();
-    scene.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)materials.add(o.material);});
+    for(const world of [scene,reef?.scene])world?.traverse(o=>{
+      if(o.geometry)geometries.add(o.geometry);if(o.material)materials.add(o.material);
+      if(o.isInstancedMesh)o.dispose();
+    });
     for(const g of new Set([...geometries,...retired])) g.dispose();
     for(const m of materials) m.dispose();
     sea.dispose();glowMap.dispose(); renderer.dispose();
@@ -478,18 +882,43 @@ export function makeScene(root) {
   const ray=new T.Raycaster(), ground=new T.Plane(new T.Vector3(0,1,0),0), hit=new T.Vector3();
   function inspect(x,y,time) {
     ray.setFromCamera({x:x/width*2-1,y:1-y/height*2},camera);
-    if(!ray.ray.intersectPlane(ground,hit) || Math.abs(hit.x)>12 || Math.abs(hit.z)>11) return false;
+    if(swim.diving){
+      const species=reef.identify(ray.ray);
+      if(species)return {species};
+    }
+    ground.constant=swim.diving?4.8:0;
+    if(!ray.ray.intersectPlane(ground,hit)) return false;
+    if(swim.active){
+      swim.target=[T.MathUtils.clamp(hit.x,-8,1),T.MathUtils.clamp(hit.z,6,17)];
+      return false;
+    }
+    if(inside) {avatar.dest=hallPoint(hit.x-roomX,hit.z);return false;}
+    if(helm.active){if(water(hit.x,hit.z))helm.target=[hit.x,hit.z];return false;}
+    if(Math.abs(hit.x)>30 || Math.abs(hit.z)>30) return false;
     ripple(hit.x,hit.z,time);
     return [hit.x,hit.z];
   }
-  function focus(x,z) { tracking=false; goal=[goal[0],.41,x,z,.29]; }
-  function fish(phase,time) {
+  function focus(x,z) { tracking=false;targetY=.45; goal=[goal[0],.41,x,z,.29]; }
+  function fish(phase,time,id) {
     fishing=phase;
-    if(phase==='wait') { castAt=time;ripple(7.4,4.43,time); }
-    if(phase==='bite') ripple(7.4,4.43,time);
-    if(phase==='result') landedAt=time;
+    if(phase==='wait') castAt=time;
+    if(phase==='wait' || phase==='bite') ripple(activeZone.x+2.15,activeZone.z+1.79,time);
+    if(phase==='result') {
+      landedAt=time;scene.remove(caught);caught.geometry.dispose();caught.material.dispose();
+      caught=fishMesh(fishSpecies.find(s=>s.id===id) || fishSpecies[0]);scene.add(caught);
+    }
   }
-  return { resize, project, render, dispose, view, orbit, inspect, focus, fish,
-    zoom:ratio=>{tracking=false;goal[4]=T.MathUtils.clamp(goal[4]*ratio,.19,1.75);},
-    dusk:value=>{duskTarget=value?.83:.25;}, canvas:renderer.domElement };
+  return { resize, project, render, dispose, view, orbit, pan, inspect, focus, fish,
+    swim,dive(){
+      reef??=makeReef({geom,group,mat,cyl,glow});
+      swim.diving=!swim.diving;
+      (swim.diving?reef.scene:scene).add(diver);
+      goal[1]=.33;goal[4]=swim.diving?.33:.24;pose=[...goal];camDirty=true;
+    },
+    setTime:hour=>setHour(clock,localHour(),hour),setWeather:id=>{weather=id;},
+    zoom:ratio=>{tracking=false;goal[4]=T.MathUtils.clamp(goal[4]*ratio,.19,2.5);},
+    helm,station:i=>{const s=courtStations[i];avatar.dest=[s.x,s.z];},
+    atStation:i=>Math.hypot(avatar.x-courtStations[i].x,avatar.z-courtStations[i].z)<.22,
+    sailing:()=>({x:captain.x,z:captain.z,blocked:captain.blocked}),
+    initialNight,dusk:value=>{clock.skipHours=((value?23:11)-clock.worldHour+24)%24;}, canvas:renderer.domElement };
 }

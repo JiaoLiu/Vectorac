@@ -1,5 +1,5 @@
 import { cards, cardById, jobs } from './catalog.mjs';
-import { fishSpecies } from './harbor-activities.mjs';
+import { fishSpecies, SHOAL_BONUS } from './harbor-activities.mjs';
 
 export const PRICE = 100;
 export const STORAGE_KEY = 'vectorac.nightpost.preview.v1';
@@ -50,9 +50,12 @@ export function readFishCounts(raw) {
 
 export function recordCatch(state,id) {
   const species=fishSpecies.find(fish=>fish.id===id);
-  if(!species || !Number.isSafeInteger(state.stamps+species.stamps)) return null;
+  if(!species) return null;
   const counts=readFishCounts(JSON.stringify(state.fish));
-  return { ...state, stamps:state.stamps+species.stamps, fish:{ ...counts,[id]:(counts[id] || 0)+1 } };
+  const firstSet=!counts[id] && fishSpecies.every(f=>f.zone!==species.zone || f.id===id || counts[f.id]);
+  const stamps=state.stamps+species.stamps+(firstSet?SHOAL_BONUS:0);
+  if(!Number.isSafeInteger(stamps)) return null;
+  return { ...state, stamps, fish:{ ...counts,[id]:(counts[id] || 0)+1 } };
 }
 
 export function deliver(state, destination) {

@@ -24,6 +24,9 @@ svg { display: block; }
   border-bottom: 1px solid var(--line); background: #101817;
 }
 body[data-nightpost-view=jobs] .top { position: sticky; top: 0; z-index: 10; }
+body[data-nightpost-view=jobs] :is(.top,.jobs,.top *,.jobs *) {
+  -webkit-touch-callout:none; -webkit-user-select:none; user-select:none;
+}
 .brand { display: inline-flex; align-items: center; gap: 10px; width: max-content; font: bold 19px/1.15 var(--serif); letter-spacing: .08em; }
 .brand-seal { font-size: 22px; line-height: 1.15; padding: 4px 6px; color: #ebc690; border: 2px solid #a34b3b; border-radius: 5px 3px 5px 4px; background: #612b24; }
 .brand small { font: 8px var(--mono); display: block; letter-spacing: .25em; color: var(--gold); margin-top: 4px; }
@@ -294,6 +297,9 @@ body[data-nightpost-view=jobs] > .top {
 body[data-nightpost-view=jobs] > .top > * { pointer-events: auto; }
 body[data-nightpost-view=jobs] main { padding: 0; min-height: 0; }
 .jobs { position: fixed; inset: 0; width: 100%; max-width: none; height: 100dvh; isolation: isolate; }
+body[data-nightpost-view=jobs],body[data-nightpost-view=jobs] * {
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
 .jobs .harbor { position: absolute; inset: 0; border: 0; border-radius: 0; height: 100%; box-shadow: none; }
 .jobs .harbor::after { background: linear-gradient(180deg,#142b404f,transparent 20% 78%,#101e3179); }
 .jobs [data-map=live] .harbor-scene { touch-action: none; }
@@ -330,6 +336,47 @@ body[data-nightpost-view=jobs] main { padding: 0; min-height: 0; }
 .harbor-person p,.fish-panel p { font-size: 13px; margin: 5px 0 8px; }
 .fish-panel { bottom: max(72px,calc(env(safe-area-inset-bottom) + 58px)); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .fish-panel small { margin-left: 5px; opacity: .7; }
+.voyage-panel:not([hidden]) {display:grid;gap:5px;position:absolute;z-index:9;right:max(12px,env(safe-area-inset-right));bottom:max(66px,calc(env(safe-area-inset-bottom) + 55px));width:min(295px,calc(100% - 24px));max-height:43dvh;overflow:auto;color:#f7ebd3;background:#17383bef;border:1px solid #bfa773;border-radius:10px;padding:10px;box-sizing:border-box;}
+.voyage-panel p {margin:0;font-size:12px;}
+.voyage-panel button {min-height:44px;border:0;border-radius:6px;background:#f0dfbd;color:#263c3e;font-weight:bold;}
+.voyage-panel [data-helm] {min-width:45px;touch-action:none;user-select:none;-webkit-user-select:none;}
+.voyage-panel [data-interact]:not([hidden]) {background:#ebbb66;}
+.voyage-panel [data-interact]:disabled {opacity:.6;}
+.jobs .harbor:is([data-activity=court],[data-activity=sail],[data-activity=swim]) :is(.harbor-pin,.harbor-sights,.harbor-start,.harbor-docks,.harbor-traveler,.harbor-tide,[data-camera=home],[data-camera=pier],[data-camera=offshore]) {display:none;}
+.jobs .harbor [hidden] {display:none!important;}
+.jobs .harbor-camera [data-sky-toggle] {padding-inline:9px;color:#b9f1e9;white-space:nowrap;font-variant-numeric:tabular-nums;}
+.sky-panel:not([hidden]) {position:absolute;z-index:15;bottom:calc(69px + env(safe-area-inset-bottom));left:max(12px,env(safe-area-inset-left));background:#102f36f5;color:#ffdda8;border:1px solid #e6c18585;padding:12px;border-radius:12px;display:grid;gap:10px;grid-template-columns:1fr 1fr;font-size:13px;}
+.sky-panel label {display:flex;align-items:center;gap:8px;grid-column:1/-1;}
+.sky-panel input {flex:1;min-height:34px;accent-color:#e7b866;touch-action:none;}
+.sky-panel :is(button,select) {min-height:42px;border:none;border-radius:6px;background:#f7ebd3;color:#21383a;}
+.voyage-panel :is([data-reef-pad],[data-court-pad]):not([hidden]) {display:grid;grid-template-columns:1fr 1fr;gap:4px;}
+.voyage-panel [data-relic] {background:#82e6dc;}
+.voyage-panel [data-sail-pad]:not([hidden]) {display:grid;grid-template-columns:repeat(4,1fr);gap:4px;}
+.voyage-panel [data-helm] {font-size:14px;padding:3px;}
+.voyage-panel [data-interact] {grid-column:1/-1;}
+.harbor[data-activity=swim] .voyage-panel {width:min(257px,calc(100% - 24px));}
+@media(max-width:430px) {
+  .jobs .harbor-camera {width:calc(100% - 24px);}
+  .jobs .harbor-camera button {min-width:0;padding-inline:2px;flex:1;white-space:nowrap;}
+  .jobs .harbor-camera [data-sky-toggle],.jobs .harbor-camera [data-camera=sun] {flex:0 0 auto;padding-inline:4px;font-size:11px;}
+  .jobs .harbor-tools button {padding-inline:6px;}
+  .jobs .harbor-atlas {font-size:0;padding:3px;gap:0;}
+  .jobs .harbor-atlas select {font-size:13px;}
+}
+@media(orientation:landscape) and (max-height:465px) {
+  .harbor[data-activity=swim] .voyage-panel {width:213px;gap:3px;padding:5px;}
+  .harbor[data-activity=swim] [data-world-title] {font-size:12px;color:#abf9e8;}
+  .harbor[data-activity=swim] .voyage-panel button {font-size:12px;padding:2px;}
+  .jobs .harbor:is([data-activity=swim],[data-activity=sail],[data-activity=court]) .harbor-camera {max-width:calc(100% - 262px);}
+}
+.harbor-atlas { display:none; position:absolute; z-index:9; right:max(12px,env(safe-area-inset-right)); top:max(90px,calc(env(safe-area-inset-top) + 83px)); padding:3px 6px 3px 10px; border-radius:9px; background:#fff3dc; color:#375550; font-size:12px; box-shadow:0 3px 16px #142e404d; }
+[data-map=live] .harbor-atlas { display:flex; align-items:center; gap:4px; }
+.harbor-atlas select { min-height:38px; max-width:28vw; background:#e8dec7; color:#233f41; border:0; border-radius:6px; }
+.fish-panel { max-height:calc(100dvh - 215px); overflow:auto; }
+.fish-panel ul:not([hidden]) { columns:1; list-style:none; padding:0; }
+.fish-panel li { padding:4px 0; border-top:1px solid #bfb29c; }
+@media (orientation:portrait) and (max-width:700px) { .harbor-atlas { top:max(107px,calc(env(safe-area-inset-top) + 103px)); } }
+@media (orientation:landscape) and (max-height:465px) { .harbor-atlas {top:max(57px,calc(env(safe-area-inset-top) + 52px));} .fish-panel { max-height:calc(100dvh - 178px); } }
 .fish-panel [data-fish-action],.harbor-person [data-handover] { color: #fff5dd; background: #31575a; touch-action: none; }
 .fish-panel[data-phase=bite] [data-fish-action] { background: #b4543a; }
 .fish-panel ul { padding-left: 16px; margin: 5px 0 0; columns: 2; font-size: 12px; }
@@ -349,6 +396,12 @@ body[data-nightpost-view=jobs] main { padding: 0; min-height: 0; }
   .harbor-tools { top: max(57px,calc(env(safe-area-inset-top) + 52px)); }
   .jobs .letter { top: max(107px,calc(env(safe-area-inset-top) + 102px)); max-width: 250px; }
   .harbor-person,.fish-panel { max-width: 235px; }
+  .voyage-panel:not([hidden]) {
+    bottom: max(10px,env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 122px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+  .voyage-panel [data-sail-pad] { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; }
+  .voyage-panel [data-helm] { min-width: 0; padding-inline: 4px; }
 }
 .harbor-receipt {
   position: absolute; z-index: 4; transform: translateX(-50%); pointer-events: none;

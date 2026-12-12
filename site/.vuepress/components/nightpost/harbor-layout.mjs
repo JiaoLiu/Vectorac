@@ -1,4 +1,5 @@
-import { FISH_TENSION_WARNING, castLine, fishSpecies, hookFish, requiresRelease, stepFishing } from './harbor-activities.mjs';
+import { FISH_TENSION_WARNING, SHOAL_BONUS, castLine, fisheries, fishSpecies, hookFish, requiresRelease, stepFishing } from './harbor-activities.mjs';
+import { climates, courtStations, fortGround, mainGround, northRoad, onGround, orchardRoad, reefFish, relics } from './harbor-world.mjs';
 
 export const stops = [
   { route: '灯市', icon: '灯', x: -5.1, z: -.7, y: 1.35, color: '#ffc785', resident:'猫掌柜', voice:'夜市还开着。你找的是哪封信的主人？' },
@@ -31,16 +32,31 @@ export function harborMarkup() {
     <div class="harbor-camera" role="group" aria-label="夜港镜头">
       <button data-camera="home" aria-label="回到全岛视角">全岛</button>
       <button data-camera="pier" aria-label="巡游码头">巡港</button>
-      <button data-camera="sun" aria-label="切换暮色与夜景" aria-pressed="false">☾</button>
+      <button data-camera="offshore" aria-label="自由浏览外海，拖动平移">外海</button>
+      <button data-camera="sun" aria-label="切换白天与夜晚" aria-pressed="false">☀ 白天</button>
       <button data-camera="near" aria-label="拉近岛屿">＋</button>
       <button data-camera="far" aria-label="拉远岛屿">−</button>
+      <button data-sky-toggle aria-expanded="false" aria-label="设置时间与天气">当地时间</button>
     </div>
+    <aside class="sky-panel" hidden>
+      <label>预览全天 <input type="range" data-hour min="0" max="1439" aria-label="预览全天时间"></label>
+      <select data-weather aria-label="天气"><option value="-1">天气 · 自动</option>${climates.map((name,i)=>`<option value="${i}">${name}</option>`).join('')}</select>
+      <button data-now>回到当地时间</button>
+    </aside>
     <div class="harbor-docks" aria-label="飞往地标">${stops.map(s=>`<button data-harbor-site="${s.route}">${s.route}</button>`).join('')}</div>
+    <label class="harbor-atlas">航海图 <select aria-label="巡航或更换渔场"><option value="" disabled>出海 / 登岛</option><option value="sail">驾驶邮船</option><option value="swim">珊瑚湾潜水</option><option value="fort">眺望潮汐堡</option><option value="court">进入潮汐堡</option><option value="atlas">群岛总览</option>${fisheries.map(f=>`<option value="${f.id}">${f.name}</option>`).join('')}</select></label>
+    <aside class="voyage-panel" hidden>
+      <b data-world-title></b><p data-world-hint></p>
+      <div data-reef-pad hidden><button data-dive>潜入海底</button><button data-relic hidden></button></div>
+      <div data-sail-pad><button data-helm="left" aria-label="左舵">↶</button><button data-helm="go">前进</button><button data-helm="back">倒船</button><button data-helm="right" aria-label="右舵">↷</button></div>
+      <div data-court-pad>${courtStations.map((s,i)=>`<button data-station="${i}">${s.name}</button>`).join('')}<button data-interact hidden>互动</button></div>
+      <button data-harbor-mode="roam">返回全岛</button>
+    </aside>
     <p class="harbor-discovery" hidden role="status"></p>
     <aside class="harbor-person" hidden><strong></strong><p></p><button data-handover="true">把信交给他</button><button data-harbor-close>返回</button></aside>
     <aside class="fish-panel" hidden aria-label="归潮钓鱼">
       <button class="fish-close" data-harbor-mode="roam" aria-label="退出钓鱼">×</button>
-      <strong>归潮垂钓 <small></small></strong><p role="status"></p>
+      <strong><span class="fish-port"></span>垂钓 <small></small></strong><p role="status"></p>
       <div class="fish-meters" hidden data-danger="false">
         <span>收线进度 <b class="fish-percent" aria-hidden="true">0%</b></span><div class="fish-gauge" role="progressbar" aria-label="收线进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
         <span>鱼线张力</span><div class="fish-gauge" role="meter" aria-label="鱼线张力" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
@@ -61,7 +77,7 @@ export const paths = [
 
 const ease = x => x * x * (3 - 2 * x);
 const mix = (a, b, t) => a + (b - a) * t;
-const branches=paths.map(path=>[initial,...path]);
+const branches=[...paths,northRoad,orchardRoad].map(path=>[initial,...path]);
 function nearestTrail(point) {
   let nearest={distance:Infinity};
   branches.forEach((path,branch)=>path.slice(1).forEach(([x,z], index)=>{
@@ -90,7 +106,7 @@ function harborPoint(points, fraction) {
   return [mix(x, nextX, step), mix(z, nextZ, step), Math.atan2(nextX - x, nextZ - z)];
 }
 
-export function mountHarbor(root, { getFish, caught }) {
+export function mountHarbor(root, { getFish, caught, interact, getReef, collect, observe }) {
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
   const pins=[...root.querySelectorAll('.harbor-pin')], start=root.querySelector('.harbor-start');
   const traveler=root.querySelector('.harbor-traveler'), tideText=root.querySelector('.harbor-tide span');
@@ -110,8 +126,45 @@ export function mountHarbor(root, { getFish, caught }) {
   } catch {}
   let receiptPin, scene, frame=0, flight, closed=false, from=performance.now(), elapsed=0;
   let current=initial, heading=Math.PI, phase, onScreen=true, lastFrame=-Infinity;
-  let makeScene, dusk=false, activity='roam', recipient, cast, holding=false, fishFrame=0, fishLast=0, walking;
-  let reelPress=false;
+  let makeScene, dusk=false, activity='roam', recipient, cast, holding=false, fishFrame=0, fishLast=0, fishPaint=0, walking;
+  let reelPress=false, zone=fisheries[0];
+  const atlas=root.querySelector('.harbor-atlas select');
+  const voyage=root.querySelector('.voyage-panel'), hint=voyage.querySelector('[data-world-hint]'), use=voyage.querySelector('[data-interact]');
+  let station=-1;
+  const dive=voyage.querySelector('[data-dive]'), pickup=voyage.querySelector('[data-relic]');
+  const skyPanel=root.querySelector('.sky-panel'),skyToggle=root.querySelector('[data-sky-toggle]');
+  const swimButton=shell.querySelector('[data-harbor-mode=swim]');
+  const title=voyage.querySelector('[data-world-title]');
+  let observed='',showUntil=0;
+  function skyOpen(open){
+    skyPanel.hidden=!open;skyToggle.setAttribute('aria-expanded',String(open));
+  }
+  function reefStatus(){
+    const s=scene.swim;
+    const missing=relics.map(({x,z,name},i)=>({i,name,d:Math.hypot(x-s.x,z-s.z)}))
+      .filter(r=>!(s.mask&(1<<r.i))).sort((a,b)=>a.d-b.d);
+    const nearest=missing[0];
+    voyage.dataset.position=s.x.toFixed(1)+' / '+s.z.toFixed(1);
+    const depth=s.diving?'reef':'surface';
+    if(voyage.dataset.depth!==depth){
+      voyage.dataset.depth=depth;
+      if(!motion.matches)layer.animate([{filter:'brightness(1.45) blur(4px)'},{filter:'none'}],{duration:440,easing:'ease-out'});
+    }
+    const count=reefFish.filter(id=>s.seen[id]).length;
+    const tip=!s.diving?'珊瑚湾 · 游泳':elapsed<showUntil?observed:
+      '点鱼观察 '+count+'/'+reefFish.length+(count===reefFish.length?' · 已集齐':' · 集齐奖 100 邮票');
+    if(title.textContent!==tip)title.textContent=tip;
+    const msg=!s.diving?'点水面游泳，潜入海底寻找遗珍。':nearest?
+      '遗珍 '+(3-missing.length)+'/3 · '+nearest.name+' '+nearest.d.toFixed(1)+' m':
+      s.lit?'潮汐之心已点亮 · 自由探索':'遗珍 3/3 · 回城点亮潮汐之心';
+    if(hint.textContent!==msg)hint.textContent=msg;
+    const diveLabel=s.diving?'浮出水面':'潜入海底';
+    if(dive.textContent!==diveLabel)dive.textContent=diveLabel;
+    pickup.hidden=!s.diving || s.lit;
+    const action=!nearest?'回城交付':nearest.d<1.45?'拾取'+nearest.name:'游向'+nearest.name;
+    if(pickup.textContent!==action)pickup.textContent=action;
+    return nearest;
+  }
   const pointers=new Map();
 
   const coord = (x,y,z) => scene ? scene.project(x,y,z) : [
@@ -171,13 +224,14 @@ export function mountHarbor(root, { getFish, caught }) {
       pins.forEach(pin=>pin.classList.remove('selected'));
     }
     root.removeAttribute('aria-busy');
+    atlas.disabled=false;
     pins.forEach(pin=>{pin.disabled=false;});
     trip.resolve(success);
     if(!document.hidden) queueMicrotask(upgrade);
   }
   function draw(now) {
     if(closed) return;
-    const time=motion.matches ? 0 : Math.min((now-from)/1000, elapsed+.07);
+    const time=motion.matches && activity!=='sail' && activity!=='swim' ? elapsed : Math.min((now-from)/1000, elapsed+.1);
     elapsed=time;
     if(flight) {
       const progress=motion.matches?1:Math.min(1,(now-flight.start)/flight.duration);
@@ -192,7 +246,16 @@ export function mountHarbor(root, { getFish, caught }) {
     }
     const nextPhase=motion.matches?'夜潮':Math.cos(time*.53)>0?'涨潮中':'退潮中';
     if(phase!==nextPhase) { tideText.textContent=nextPhase;phase=nextPhase; }
+    if(scene && (activity==='swim'||activity==='court'))Object.assign(scene.swim,getReef());
     if(scene?.render(time,current,Boolean(flight || walking),heading,motion.matches) || !scene) positionLabels();
+    if(scene && activity==='swim')reefStatus();
+    if(activity==='court' && station>=0) use.disabled=!scene?.atStation(station);
+    if(activity==='sail' && scene){
+      const {x,z,blocked}=scene.sailing(),coords=x.toFixed(1)+' / '+z.toFixed(1);
+      voyage.dataset.position=coords;
+      const msg=blocked?'前方是浅滩或船只，转舵或倒船。':'点水面或按住前进。驶向南方深水（0 / 22）可观豚 · '+coords;
+      if(hint.textContent!==msg)hint.textContent=msg;
+    }
     const [x,y]=coord(current[0],.94,current[1]);
     traveler.style.left=x+'px'; traveler.style.top=y+'px';
   }
@@ -203,7 +266,7 @@ export function mountHarbor(root, { getFish, caught }) {
     schedule();
   }
   function schedule() {
-    if(!frame && !closed && !document.hidden && !motion.matches && (flight || (scene && onScreen))) frame=requestAnimationFrame(tick);
+    if(!frame && !closed && !document.hidden && (!motion.matches || activity==='sail' || activity==='swim') && (flight || (scene && onScreen))) frame=requestAnimationFrame(tick);
   }
   function visibility() {
     cancelAnimationFrame(frame); frame=0;
@@ -214,14 +277,18 @@ export function mountHarbor(root, { getFish, caught }) {
   function lose() {
     scene?.canvas.removeEventListener('webglcontextlost',lose);
     scene?.dispose();scene=null;root.dataset.map='chart';
+    swimButton.hidden=true;
     if(activity==='fish') resetFish('3D 不可用，已收竿。');
+    mode('roam');
     locate();
   }
   function setCamera(mode, route) {
     if(!scene) return;
     root.dataset.camera=mode;
+    root.dataset.drag=mode==='offshore'?'pan':'orbit';
     discovery.hidden=true;
     scene.view(mode, route);
+    if(mode==='home') atlas.value='';
     if(motion.matches) draw(performance.now()); else schedule();
   }
   function mode(next) {
@@ -233,6 +300,23 @@ export function mountHarbor(root, { getFish, caught }) {
       scene?.fish('idle',elapsed);
     }
     activity=next;
+    skyOpen(false);
+    stopHelm();
+    station=-1;use.hidden=true;
+    voyage.hidden=!['court','sail','swim'].includes(next);
+    if(!voyage.hidden){
+      voyage.querySelector('[data-world-title]').textContent=next==='swim'?'珊瑚湾 · 浮潜':next==='sail'?'海上邮路 · 自由驾驶':'潮汐堡 · 公会大厅';
+      voyage.querySelector('[data-reef-pad]').hidden=next!=='swim';
+      voyage.querySelector('[data-court-pad]').hidden=next!=='court';
+      voyage.querySelector('[data-sail-pad]').hidden=next==='court';
+      voyage.querySelector('[data-helm=back]').textContent=next==='swim'?'后退':'倒船';
+      for(const [key,label] of [['left','左'],['right','右']]){
+        const b=voyage.querySelector('[data-helm='+key+']');
+        b.textContent=next==='swim'?(key==='left'?'←':'→'):(key==='left'?'↶':'↷');
+        b.setAttribute('aria-label',label+(next==='swim'?'游':'舵'));
+      }
+      hint.textContent=next==='court'?'点地板走动，或选择地点走过去。':'点水面前往，或按住控件掌舵。';
+    }
     root.dataset.activity=next;
     letter.hidden=next!=='post';
     fishPanel.hidden=next!=='fish';
@@ -240,10 +324,11 @@ export function mountHarbor(root, { getFish, caught }) {
       button.setAttribute('aria-expanded',String(button.dataset.harborMode===next));
     });
     if(next==='fish') {
-      setCamera('fish');
+      atlas.value=zone.id;setCamera('fish',zone);
       resetFish();
       renderFishBook();
-    } else if(next==='roam') setCamera('home');
+    } else if(!voyage.hidden) {atlas.value=next;setCamera(next);schedule();}
+    else if(next==='roam' || next==='post') setCamera('home');
     positionLabels();
   }
   function select(route) {
@@ -262,14 +347,20 @@ export function mountHarbor(root, { getFish, caught }) {
   }
   function renderFishBook() {
     const fishCounts=getFish();
+    fishPanel.querySelector('.fish-port').textContent=zone.name;
     fishPanel.querySelector('strong small').textContent=`${Object.keys(fishCounts).length}/${fishSpecies.length}`;
-    fishBook.innerHTML=fishSpecies.map(s=>`<li>${fishCounts[s.id]?`${s.name} ×${fishCounts[s.id]}`:'未收录'}</li>`).join('');
+    fishBook.innerHTML=fisheries.map(f=>{
+      const entries=fishSpecies.filter(s=>s.zone===f.id), count=entries.filter(s=>fishCounts[s.id]).length;
+      return `<li><b>${f.name} · ${count}/4</b><br>${entries.map(s=>fishCounts[s.id]?`${s.name} ×${fishCounts[s.id]}`:'未发现').join(' ／ ')}</li>`;
+    }).join('');
   }
   function resetFish(message) {
     cancelAnimationFrame(fishFrame);fishFrame=0;cast=null;holding=false;
     fishMeters.hidden=true;fishButton.textContent='抛竿';fishPanel.dataset.phase='ready';
-    fishHint.textContent=message || `等浮标冒出叹号再提竿。钓上鱼可得 ${fishSpecies[0].stamps}–${fishSpecies.at(-1).stamps} 邮票。`;
+    atlas.disabled=false;
+    fishHint.textContent=message || `${zone.name} · ${zone.subtitle}。每尾 60–150 邮票；集齐本地四种再奖 ${SHOAL_BONUS}。浮标下沉时提竿。`;
     scene?.fish('ready',elapsed);
+    if(motion.matches) draw(performance.now());
   }
   function updateGauge(element,value) {
     const percent=element===reelBar ? Math.floor(Math.min(1,value)*100) : Math.round(Math.min(1,value)*100);
@@ -285,11 +376,14 @@ export function mountHarbor(root, { getFish, caught }) {
     fishLast=now;
     if(step==='landed') {
       updateGauge(reelBar,1);
-      const {id,name}=cast.fish;
+      const {id,name,stamps}=cast.fish;
+      const fresh=!getFish()[id];
       resetFish();
       const reward=caught(id,fishHint);
-      fishHint.textContent=reward ? `钓到 ${name}！已收入鱼册 · +${reward} 邮票` : '这一竿未能结算，请再试一次。';
-      scene?.fish('result',elapsed);renderFishBook();return;
+      fishHint.textContent=reward ? `${fresh?'新发现':'钓到'} · ${name}！+${reward} 邮票${reward>stamps?`（含渔场集齐奖 ${SHOAL_BONUS}）`:''}` : '这一竿未能结算，请再试一次。';
+      scene?.fish('result',elapsed,id);renderFishBook();
+      if(motion.matches) draw(now);
+      return;
     }
     if(step==='missed' || step==='snapped') { resetFish(step==='snapped'?'线绷断了。下次鱼猛拉时，先松手。':'鱼跑了，再抛一竿吧。');return; }
     if(step==='bite' && phase!=='bite') {
@@ -305,13 +399,14 @@ export function mountHarbor(root, { getFish, caught }) {
         requiresRelease(cast)?'现在可以按住收线。张力变黄就松手。':'按住收线，进度满了就能上鱼。';
       if(hint!==fishHint.textContent) fishHint.textContent=hint;
     }
+    if(motion.matches && now-fishPaint>=100) { draw(now);fishPaint=now; }
     fishFrame=requestAnimationFrame(fishTick);
   }
   function fishAction() {
     if(!scene) { fishHint.textContent='这台设备暂时不能开启 3D 垂钓。可以继续使用海图送信。';return; }
     const now=performance.now();
     if(!cast) {
-      cast=castLine(now);fishLast=now;fishPanel.dataset.phase='wait';
+      cast=castLine(now,Math.random,zone.id);atlas.disabled=true;fishLast=now;fishPanel.dataset.phase='wait';
       fishHint.textContent='看着浮标，等鱼咬钩…';fishButton.textContent='收竿';
       scene.fish('wait',elapsed);fishFrame=requestAnimationFrame(fishTick);return;
     }
@@ -325,6 +420,32 @@ export function mountHarbor(root, { getFish, caught }) {
   function control(event) {
     const button=event.target.closest('button');
     if(!button) return;
+    if(button===skyToggle){skyOpen(skyPanel.hidden);return;}
+    if(button.hasAttribute('data-now')){
+      scene.setTime(null);draw(performance.now());return;
+    }
+    if(activity==='swim' && button===dive){
+      scene.dive();draw(performance.now());return;
+    }
+    if(activity==='swim' && button===pickup){
+      const next=reefStatus();
+      if(!next){
+        mode('court');voyage.querySelector('[data-station="3"]').click();
+      }else if(next.d<1.45){
+        collect(next.i,scene.swim);draw(performance.now());
+      }else{
+        const {x,z}=relics[next.i];scene.swim.target=[x,z];
+      }
+      return;
+    }
+    if(activity==='court' && button.hasAttribute('data-station')){
+      station=Number(button.dataset.station);scene.station(station);hint.textContent=courtStations[station].note;
+      use.textContent=station===0?'兑换邮票':station===3?'点亮潮汐之心':'拓印';use.hidden=false;use.disabled=true;
+      draw(performance.now());return;
+    }
+    if(activity==='court' && button===use && station>=0 && scene.atStation(station)){
+      hint.textContent=interact(station);draw(performance.now());return;
+    }
     if(button.hasAttribute('data-fish-action')) {
       // Release of the same hold may synthesize a click after the catch reset the control to “cast”.
       if(reelPress) reelPress=false;
@@ -335,16 +456,22 @@ export function mountHarbor(root, { getFish, caught }) {
     } else if(button.hasAttribute('data-harbor-close')) { person.hidden=true;recipient=null; }
     else if(button.dataset.harborMode) mode(activity===button.dataset.harborMode?'roam':button.dataset.harborMode);
     else if(button.dataset.camera==='sun' && scene) {
-      dusk=!dusk;
+      dusk=button.getAttribute('aria-pressed')!=='true';
       button.setAttribute('aria-pressed', String(dusk));
-      button.textContent=dusk?'☀':'☾';
+      button.textContent=dusk?'☾ 夜晚':'☀ 白天';
       scene.dusk(dusk);
       if(motion.matches) draw(performance.now()); else schedule();
     } else if(scene && ['near','far'].includes(button.dataset.camera)) {
       scene.zoom(button.dataset.camera==='near'?.74:1.31);
       if(motion.matches) draw(performance.now());else schedule();
     } else if(button.dataset.camera) {
+      if(flight) return;
+      if(activity==='fish' || (button.dataset.camera==='offshore' && activity!=='roam')) mode('roam');
       setCamera(button.dataset.camera);
+      if(button.dataset.camera==='offshore'){
+        atlas.value='';discovery.textContent='外海观豚 · 拖动平移，双指缩放。点「全岛」返回。';
+        discovery.hidden=false;
+      }
     } else if(button.dataset.sight) {
       const sight=sights.find(s=>s.key===button.dataset.sight);
       if(!sight) return;
@@ -356,8 +483,9 @@ export function mountHarbor(root, { getFish, caught }) {
     }
   }
   function down(event) {
-    if(!scene || event.button!==0 || pointers.size>=2) return;
-    pointers.set(event.pointerId,{x:event.clientX,y:event.clientY,moved:pointers.size>0});
+    const secondary=event.pointerType==='mouse' && event.button===2 && activity==='roam';
+    if(!scene || (!secondary && event.button!==0) || pointers.size>=2) return;
+    pointers.set(event.pointerId,{x:event.clientX,y:event.clientY,startX:event.clientX,startY:event.clientY,moved:pointers.size>0 || secondary,pan:secondary || event.shiftKey});
     layer.setPointerCapture(event.pointerId);
   }
   function move(event) {
@@ -372,9 +500,12 @@ export function mountHarbor(root, { getFish, caught }) {
     const dx=event.clientX-pointer.x, dy=event.clientY-pointer.y;
     pointer.x=event.clientX; pointer.y=event.clientY;
     if(!dx && !dy) return;
-    pointer.moved ||= Math.abs(dx)+Math.abs(dy)>2;
+    pointer.moved ||= Math.hypot(event.clientX-pointer.startX,event.clientY-pointer.startY)>5;
     root.dataset.camera='free';
-    if(!other) scene.orbit(dx,dy);
+    if(activity==='roam' && (other || pointer.pan || root.dataset.drag==='pan')){
+      scene.pan(other?dx/2:dx,other?dy/2:dy);
+      discovery.hidden=true;
+    } else if(!other) scene.orbit(dx,dy);
     if(motion.matches) draw(performance.now()); else schedule();
   }
   function up(event) {
@@ -382,7 +513,20 @@ export function mountHarbor(root, { getFish, caught }) {
     pointers.delete(event.pointerId);
     if(!scene || !pointer || pointer.moved || event.type!=='pointerup' || activity==='fish') return;
     const rect=layer.getBoundingClientRect(), hit=scene.inspect(event.clientX-rect.x,event.clientY-rect.y,elapsed);
-    if(hit && Math.hypot(hit[0]/8.5,(hit[1]+1.4)/4.4)<.95 && !flight) {
+    if(hit?.species && activity==='swim'){
+      const result=observe(hit.species.id);
+      observed=hit.species.name+' · '+(result||'已观察');
+      showUntil=elapsed+2.4;return;
+    }
+    if(hit && activity==='roam' && !flight) {
+      if(onGround(hit,fortGround,.85)) {mode('court');return;}
+      const destination=fisheries.slice(1).find(s=>Math.hypot((s.x-hit[0])/3.7,(s.z-2.45-hit[1])/2.85)<=1);
+      if(destination) { zone=destination;mode('fish');return; }
+      scene.focus(...hit);root.dataset.camera='focus';discovery.hidden=true;
+      if(motion.matches) draw(performance.now());else schedule();
+      return;
+    }
+    if(hit && (onGround(hit,mainGround,.96) || onGround(hit,fortGround)) && !flight) {
       if(activity==='post') {
         const points=walkRoute(current,hit);
         if(points.length>1) {
@@ -395,9 +539,52 @@ export function mountHarbor(root, { getFish, caught }) {
     }
   }
   const events=new AbortController(), options={signal:events.signal};
+  skyPanel.querySelector('[data-hour]').addEventListener('input',e=>{
+    scene.setTime(Number(e.target.value)/60);draw(performance.now());
+  },options);
+  skyPanel.querySelector('[data-weather]').addEventListener('change',e=>{
+    scene.setWeather(Number(e.target.value));draw(performance.now());
+  },options);
+  shell.addEventListener('pointerdown',e=>{
+    if(!skyPanel.hidden && !skyPanel.contains(e.target) && e.target!==skyToggle)skyOpen(false);
+  },options);
+  atlas.addEventListener('change',()=>{
+    if(!scene || flight || cast) return;
+    if(['atlas','fort'].includes(atlas.value)) {
+      const target=atlas.value;mode('roam');atlas.value=target;setCamera(target);return;
+    }
+    if(['sail','court','swim'].includes(atlas.value)){mode(atlas.value);return;}
+    zone=fisheries.find(s=>s.id===atlas.value) || fisheries[0];
+    mode('fish');
+  },options);
+  const held=new Map(), keyMap={ArrowUp:'go',ArrowDown:'back',ArrowLeft:'left',ArrowRight:'right',w:'go',s:'back',a:'left',d:'right'};
+  function drive(){
+    if(!scene)return;
+    const keys=new Set(held.values());
+    scene.helm.steer=Number(keys.has('right'))-Number(keys.has('left'));
+    scene.helm.thrust=Number(keys.has('go'))-Number(keys.has('back'));
+    if(keys.size)scene.helm.target=null;
+  }
+  voyage.addEventListener('pointerdown',e=>{
+    const b=e.target.closest('[data-helm]');if(!b || !['sail','swim'].includes(activity))return;
+    e.preventDefault();b.setPointerCapture(e.pointerId);held.set(e.pointerId,b.dataset.helm);drive();
+  },options);
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])voyage.addEventListener(name,e=>{held.delete(e.pointerId);drive();},options);
+  document.addEventListener('keydown',e=>{
+    if(!['sail','swim'].includes(activity) || !keyMap[e.key] || e.target.matches('select,input'))return;
+    e.preventDefault();held.set(e.code,keyMap[e.key]);drive();
+  },options);
+  document.addEventListener('keyup',e=>{if(held.delete(e.code))drive();},options);
+  function stopHelm(){held.clear();drive();}
+  window.addEventListener('blur',stopHelm,options);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopHelm();},options);
   shell.addEventListener('click',control,options);
-  fishPanel.addEventListener('contextmenu',event=>event.preventDefault(),options);
-  fishPanel.addEventListener('selectstart',event=>event.preventDefault(),options);
+  function suppressSelection(event){
+    if(event.target.closest?.('input,textarea,select,option,[contenteditable=true]')) return;
+    if(shell.contains(event.target) || event.target.closest?.('.top'))event.preventDefault();
+  }
+  for(const type of ['contextmenu','selectstart','dragstart'])
+    document.addEventListener(type,suppressSelection,options);
   fishButton.addEventListener('pointerdown',event=>{
     if(!event.isPrimary || event.button!==0) return;
     reelPress=cast?.phase==='reel';
@@ -438,7 +625,11 @@ export function mountHarbor(root, { getFish, caught }) {
       scene=create(root);
       scene.canvas.addEventListener('webglcontextlost',lose);
       root.dataset.map='live';
-      root.dataset.camera='home';
+      swimButton.hidden=false;
+      dusk=scene.initialNight;
+      const sun=root.querySelector('[data-camera=sun]');
+      sun.textContent=dusk?'☾ 夜晚':'☀ 白天';sun.setAttribute('aria-pressed',String(dusk));
+      mode(activity);
     } catch {
       root.dataset.map='chart';
     }
@@ -456,6 +647,10 @@ export function mountHarbor(root, { getFish, caught }) {
   intersection.observe(root);
   resize.observe(root); document.addEventListener('visibilitychange',visibility);
   motion.addEventListener('change',visibility);
+  // Reduced motion stops the ambient loop, but not the local clock.
+  const clockRefresh=setInterval(()=>{
+    if(motion.matches && scene && onScreen && !document.hidden && !frame)draw(performance.now());
+  },15000);
   locate();schedule();
   return {
     showReceipt,mode,select,chosen:()=>recipient,
@@ -471,6 +666,7 @@ export function mountHarbor(root, { getFish, caught }) {
       person.hidden=true;recipient=null;
       if(scene) setCamera('follow',i);
       root.setAttribute('aria-busy','true');
+      atlas.disabled=true;
       pins.forEach((pin,n)=>{pin.disabled=true;pin.classList.toggle('selected',i===n);});
       return new Promise(resolve=>{
         const points=walkRoute(current,paths[i].at(-1));
@@ -482,7 +678,7 @@ export function mountHarbor(root, { getFish, caught }) {
     dispose() {
       if(closed) return;
       cancelAnimationFrame(fishFrame);
-      closed=true;makeScene=null;events.abort();settle(false);cancelAnimationFrame(frame);resize.disconnect();intersection.disconnect();
+      closed=true;makeScene=null;events.abort();settle(false);clearInterval(clockRefresh);cancelAnimationFrame(frame);resize.disconnect();intersection.disconnect();
       document.removeEventListener('visibilitychange',visibility);motion.removeEventListener('change',visibility);
       scene?.canvas.removeEventListener('webglcontextlost',lose);
       scene?.dispose();

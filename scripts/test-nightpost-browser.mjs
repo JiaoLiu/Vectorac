@@ -68,12 +68,38 @@ try {
   assert.ok(await checkPinTargets());
   assert.ok(await within());
   await viewport(440, 956);
+  await tap('[data-camera=offshore]');
+  await waitFor('document.querySelector(".harbor").dataset.drag==="pan"');
+  await new Promise(r=>setTimeout(r,900));
+  const pierPosition=()=>evaluate('parseFloat(document.querySelector(".harbor-start").style.left)');
+  const seaBefore=await pierPosition();
+  await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:150,y:585}]});
+  await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:240,y:585}]});
+  await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await waitFor(`Math.abs(parseFloat(document.querySelector(".harbor-start").style.left)-${seaBefore})>8`);
+  await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:210,y:610}]});
+  await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await waitFor('document.querySelector(".harbor").dataset.camera==="focus"');
+  await tap('[data-camera=home]');
+  assert.equal(await evaluate('document.querySelector(".harbor").dataset.drag'),'orbit');
+  for(const sel of ['.harbor-camera button','.harbor-tide','.top .wallet','.harbor-tools button']){
+    assert.ok(await evaluate(`(()=>{const e=document.querySelector('${sel}'),style=getComputedStyle(e);
+      const callout=!CSS.supports('-webkit-touch-callout','none') || style.webkitTouchCallout==='none';
+      return style.userSelect==='none' && style.webkitUserSelect==='none' && callout &&
+        ['selectstart','contextmenu','dragstart'].every(type=>!e.dispatchEvent(new Event(type,{bubbles:true,cancelable:true})));
+    })()`));
+  }
+  assert.ok(await evaluate('document.querySelector(".harbor-atlas select").dispatchEvent(new Event("contextmenu",{bubbles:true,cancelable:true}))'));
   await evaluate('document.querySelector(".harbor").scrollIntoView({block:"center"})');
   assert.equal(await evaluate('getComputedStyle(document.querySelector(".jobs")).touchAction'), 'manipulation');
   const sea = await evaluate(`(() => {
     const r = document.querySelector('.harbor canvas').getBoundingClientRect();
     return { x: Math.round(r.x + r.width * .24), y: Math.round(r.y + r.height * .8) };
   })()`);
+  await send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[sea]});
+  await new Promise(r => setTimeout(r, 750));
+  assert.equal(await evaluate('String(window.getSelection())'), '', 'long pressing the sea does not create a selection');
+  await send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
   for (let i = 0; i < 2; i++) {
     await send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[sea]});
     await send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
@@ -92,20 +118,67 @@ try {
   await waitFor(`Math.abs(parseFloat(document.querySelector(".harbor-pin-1").style.left)-${parseFloat(originalCloudPin)}) > 3`);
   await tap('[data-camera="home"]');
   await waitFor(`Math.abs(parseFloat(document.querySelector(".harbor-pin-1").style.left)-${parseFloat(originalCloudPin)}) < 2`);
+  const dayMode=await evaluate('document.querySelector("[data-camera=sun]").getAttribute("aria-pressed")');
+  const localNight=await evaluate(`(()=>{const d=new Date(),hour=d.getHours()+d.getMinutes()/60+d.getSeconds()/3600;
+    const elevation=Math.sin((hour-6)*Math.PI*2/24),blend=Math.max(0,Math.min(1,(.16-elevation)/.40));
+    return blend*blend*(3-2*blend)>.5;})()`);
+  assert.equal(dayMode,String(localNight),'initial sky follows the device clock');
+  const targetNight=dayMode!=='true',targetIcon=targetNight?'☾':'☀';
   await tap('[data-camera="sun"]');
-  assert.equal(await evaluate('document.querySelector("[data-camera=sun]").getAttribute("aria-pressed")'), 'true');
+  assert.notEqual(await evaluate('document.querySelector("[data-camera=sun]").getAttribute("aria-pressed")'),dayMode);
+  await waitFor(`document.querySelector('[data-camera=sun]').textContent.startsWith('${targetIcon}')`);
+  await new Promise(r=>setTimeout(r,2200));
+  assert.equal(await evaluate('document.querySelector("[data-camera=sun]").getAttribute("aria-pressed")'),String(targetNight));
+  assert.ok(await evaluate(`document.querySelector('[data-camera=sun]').textContent.startsWith('${targetIcon}')`),'sky stays on the selected phase after transitioning');
   await viewport(844, 390);
   await waitFor('document.querySelector(".harbor canvas").width > 820');
   assert.ok(await fullIsland());
+  const goTo=async id=>evaluate(`(()=>{const el=document.querySelector(".harbor-atlas select");el.value="${id}";el.dispatchEvent(new Event("change"))})()`);
+  await goTo('sail');
+  await waitFor('!!document.querySelector(".voyage-panel").dataset.position');
+  for(const [width,height] of [[844,390],[667,375],[568,320]]) {
+    await viewport(width,height);
+    const layout=await evaluate(`(()=>{const panel=document.querySelector('.voyage-panel'),pr=panel.getBoundingClientRect();
+      const buttons=[...panel.querySelectorAll('button')].filter(b=>b.getClientRects().length).map(b=>{
+        const r=b.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+        return {text:b.textContent,visible:r.top>=pr.top-1 && r.bottom<=pr.bottom+1 && r.left>=pr.left-1 && r.right<=pr.right+1 && (hit===b || b.contains(hit))};
+      });
+      return {buttons,scrollable:panel.scrollHeight>panel.clientHeight+1};})()`);
+    assert.ok(layout.buttons.every(b=>b.visible),`sailing controls are clipped at ${width}x${height}: ${JSON.stringify(layout)}`);
+    assert.equal(layout.scrollable,false,`sailing panel should not need scrolling at ${width}x${height}`);
+  }
+  await viewport(844,390);
+  const startBoat=await evaluate('document.querySelector(".voyage-panel").dataset.position');
+  const throttle=await evaluate('(()=>{const r=document.querySelector("[data-helm=go]").getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()');
+  await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[throttle]});
+  await waitFor(`document.querySelector(".voyage-panel").dataset.position!==${JSON.stringify(startBoat)}`);
+  await new Promise(r=>setTimeout(r,700));
+  assert.equal(await evaluate('String(window.getSelection())'),'');
+  await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await goTo('court');
+  await tap('[data-station="1"]');
+  await waitFor('document.querySelector("[data-interact]").disabled===false');
+  await tap('[data-interact]');
+  assert.match(await evaluate('document.querySelector("[data-world-hint]").textContent'),/第一枚航印/);
+  await tap('.voyage-panel [data-harbor-mode=roam]');
+  for(const [id,name] of [['pearls','珍珠湾'],['wind','风帆屿'],['stars','星灯岬'],['harbor','归潮港']]) {
+    await evaluate(`(()=>{const select=document.querySelector('.harbor-atlas select');select.value='${id}';select.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+    assert.ok((await evaluate('document.querySelector(".fish-panel p").textContent')).includes(name));
+    assert.ok(await evaluate('(()=>{const b=document.querySelector("[data-fish-action]"),r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})()'));
+  }
+  await tap('[data-fish-action]');
+  assert.equal(await evaluate('document.querySelector(".harbor-atlas select").disabled'),true);
+  await tap('[data-camera="pier"]');
+  assert.equal(await evaluate('document.querySelector(".fish-panel").hidden'),true);
+  assert.equal(await evaluate('document.querySelector(".harbor-atlas select").disabled'),false);
+  assert.equal(await evaluate('document.querySelector(".harbor").dataset.camera'),'pier');
+  await tap('[data-camera="home"]');
   await viewport(440, 956);
   await waitFor('!!document.querySelector("[data-sight]:not([hidden])")');
   await tap('[data-sight]:not([hidden])');
   assert.match(await evaluate('document.querySelector(".harbor-discovery").textContent'), /1\/3/);
   assert.equal(await evaluate('JSON.parse(localStorage.getItem("nightpost-sights-v1")).length'), 1);
   assert.equal(await balance(), '50');
-  await tap('[data-camera="pier"]');
-  await waitFor('document.querySelector(".harbor").dataset.camera === "pier"');
-  await tap('[data-camera="home"]');
   await viewport(390, 844);
   await tap('[data-harbor-mode="fish"]');
   const rng = await evaluate('window.savedRandom = Math.random; Math.random = () => .08; true');
@@ -152,6 +225,8 @@ try {
   assert.equal(await evaluate('!!document.querySelector(".stamp-flight")'), false);
   await startDelivery('云驿');
   await waitFor('document.querySelector(".harbor").dataset.arrival === "traveling"');
+  await tap('[data-camera="home"]');
+  assert.equal(await evaluate('document.querySelector(".harbor").dataset.camera'),'follow');
   assert.match(await evaluate('document.querySelector(".harbor-receipt:not([hidden])").textContent'), /投递中.*前往云驿/);
   const samePin = await evaluate(`(() => {
     const r = document.querySelector('[data-destination="云驿"]').getBoundingClientRect();

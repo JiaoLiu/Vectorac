@@ -1,11 +1,14 @@
 import * as T from 'three';
+import { gullWing, fishMesh } from './harbor-models.mjs';
+import { fisheries, fishSpecies } from './harbor-activities.mjs';
+import { dolphinTrack, dolphinWaters, wander } from './harbor-world.mjs';
 
 export function createWildlife(scene,ripple) {
   const oval=new T.SphereGeometry(1,10,7);
   const fin=new T.ConeGeometry(1,1,5);
   const material=(color)=>new T.MeshStandardMaterial({color,roughness:.82,flatShading:true});
   const blue=material(0x547d93), pale=material(0xbedce0), white=material(0xffefe2), grey=material(0x637486);
-  const fishMat=new T.MeshBasicMaterial({color:0x2a7c7b,transparent:true,opacity:.55,depthWrite:false});
+  const ochre=material(0xe9a73b);
   function part(parent,geo,mat,x,y,z,sx,sy,sz) {
     const mesh=new T.Mesh(geo,mat);parent.add(mesh);mesh.position.set(x,y,z);mesh.scale.set(sx,sy,sz);return mesh;
   }
@@ -14,15 +17,16 @@ export function createWildlife(scene,ripple) {
     const bird=group(scene);bird.scale.setScalar(.85+i*.085);
     part(bird,oval,white,0,0,0,.12,.085,.27);
     part(bird,oval,white,0,.02,.22,.074,.069,.10);
+    part(bird,fin,ochre,0,.011,.345,.043,.13,.041).rotation.x=Math.PI/2;
+    part(bird,oval,grey,0,-.016,-.23,.086,.028,.15);
+    for(const side of [-1,1]) part(bird,oval,grey,side*.064,.043,.254,.013,.013,.014);
     const wings=[-1,1].map(side=>{
-      const wing=group(bird);
-      part(wing,oval,white,side*.19,0,-.02,.24,.028,.10).rotation.y=side*.24;
-      part(wing,oval,grey,side*.395,-.006,-.08,.16,.024,.064).rotation.y=side*.43;
+      const wing=gullWing(side);bird.add(wing);
       return wing;
     });
-    return {bird,wings};
+    return {bird,wings,brain:{x:-8+i*2,z:2+i,h:i},alt:3.1+i*.3};
   });
-  const dolphins=Array.from({length:3},()=>{
+  const dolphins=dolphinWaters.flatMap(w=>Array.from({length:w.count},()=>{
     const root=group(scene), body=group(root);root.rotation.order='YXZ';
     part(body,oval,blue,0,.02,0,.27,.27,.72);
     part(body,oval,pale,0,-.12,.08,.235,.14,.54);
@@ -32,36 +36,44 @@ export function createWildlife(scene,ripple) {
     const tail=group(body);tail.position.z=-.61;
     part(tail,oval,blue,0,0,-.16,.14,.10,.37);
     for(const side of [-1,1]) part(tail,oval,blue,side*.20,0,-.44,.28,.037,.15).rotation.y=side*.28;
-    return {root,tail,wasAir:false};
+    return {root,tail,move:dolphinTrack(w)};
+  }));
+  const swimmers=fishSpecies.map((species,i)=>{
+    const fish=fishMesh(species);scene.add(fish);fish.scale.setScalar(.49+i%4*.065);
+    const zone=fisheries.find(z=>z.id===species.zone);
+    return {fish,zone,brain:{x:zone.x+2+i%3*.42,z:zone.z+1.95+i%2*.48,h:i}};
   });
-  const swimmers=Array.from({length:16},(_,i)=>{
-    const fish=group(scene);
-    part(fish,oval,fishMat,0,0,0,.105,.012,.225);
-    part(fish,fin,fishMat,0,0,-.18,.10,.17,.009).rotation.x=-Math.PI/2;
-    fish.scale.setScalar(.58+i%4*.17);
-    return fish;
-  });
-  return (t,night)=>{
-    birds.forEach(({bird,wings},i)=>{
-      const a=t*.23+i*.64, x=Math.sin(a)*9.5,z=Math.cos(a)*6.6-1.9;
-      bird.position.set(x,3.4+i*.33+Math.sin(a*2)*.44,z);
-      bird.rotation.y=Math.atan2(Math.cos(a)*9.5,-Math.sin(a)*6.6);
-      wings.forEach((wing,j)=>{wing.rotation.z=(j===0?-1:1)*Math.sin(t*6.9+i)*.57;});
+  return (t,night,dt,ship,tide)=>{
+    birds.forEach((b,i)=>{
+      const {bird,wings,brain}=b;
+      wander(brain,dt,()=>{
+        if(night>.8) return [-7+i*.72,1.2+i*.36];
+        if(Math.random()<.35) return [ship.x+Math.random()*4-2,ship.z+Math.random()*4-2];
+        return [Math.random()*26-13,Math.random()*18-8];
+      },night>.8?.75:1.85);
+      const roost=night>.8 && Math.hypot(brain.x+7-i*.72,brain.z-1.2-i*.36)<2;
+      b.alt+=((roost?1.55:3.4+i*.26)-b.alt)*dt;
+      bird.position.set(brain.x,b.alt+.13*Math.sin(t*1.1+i),brain.z);
+      bird.rotation.y=brain.h;
+      bird.rotation.z=.14*Math.sin(t*1.3+i);
+      wings.forEach((wing,j)=>{wing.rotation.z=(j===0?-1:1)*(.10+Math.sin(t*5.1+i)*.58*Math.max(0,Math.sin(t*.71+i)));});
     });
     dolphins.forEach((d,i)=>{
-      const a=t*.27+i*.32,u=((t+i*.82)%4.9)/1.17;
-      const air=u<1,x=-5+Math.cos(a)*3.5,z=7.6+Math.sin(a)*1.69;
-      if(air!==d.wasAir && t>0) ripple(x,z,t);
-      d.wasAir=air;d.root.visible=air;
-      d.root.position.set(x,Math.sin(Math.min(u,1)*Math.PI)*1.12-.17,z);
-      d.root.rotation.set((u-.5)*1.16,Math.atan2(-Math.sin(a)*3.5,Math.cos(a)*1.69),.1);
+      const p=d.move(dt);
+      if(p.splash) ripple(p.x,p.z,t);
+      d.root.visible=p.visible;
+      if(!p.visible)return;
+      d.root.position.set(p.x,p.y+tide(p.x,p.z),p.z);
+      d.root.rotation.set(p.tilt,p.heading,.1);
       d.tail.rotation.x=Math.sin(t*11+i)*.29;
     });
-    fishMat.opacity=.66-night*.20;
-    swimmers.forEach((fish,i)=>{
-      const a=t*.34+i*.16;
-      fish.position.set(8.1+Math.cos(a)*(2+i%4*.19),.048,2.6+Math.sin(a)*2.15+(i%3)*.24);
-      fish.rotation.y=Math.atan2(-Math.sin(a),Math.cos(a));
+    swimmers.forEach(({fish,zone,brain},i)=>{
+      const dx=brain.x-ship.x,dz=brain.z-ship.z,near=Math.hypot(dx,dz)<2.8;
+      if(near){brain.goal=[brain.x+dx,brain.z+dz];brain.ttl=.65;}
+      wander(brain,dt,()=>[zone.x+.9+Math.random()*3.3,zone.z+1.7+Math.random()*2.2],near?1.5:.52);
+      fish.position.set(brain.x,tide(brain.x,brain.z)+.05+.026*Math.sin(t*2+i),brain.z);
+      fish.rotation.y=brain.h;
+      fish.rotation.z=Math.sin(t*3+i)*.13;
     });
   };
 }

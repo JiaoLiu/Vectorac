@@ -1,11 +1,19 @@
 import * as T from 'three';
 
+// Build CPU buoyancy and GPU displacement from the same travelling waves.
+const waves=[[.71,1.34,1.63,.148],[-1.52,.89,2.06,.084],[.3,2.87,2.4,.039]];
+export function waveHeight(x,z,time,swell) {
+  return swell*waves.reduce((y,[a,b,s,h])=>y+h*Math.sin(a*x+b*z-s*time),0);
+}
+const displacement=waves.map(([a,b,s,h])=>
+  h+'*sin(dot(p,vec2('+a+','+b+'))-'+s+'*time)').join('+');
 // Value noise and the three projected caustic layers are adapted from
 // xiaowuzicode/xiaodao-island, src/island/ocean-glsl.ts (MIT; see XIAODAO-LICENSE.txt).
 const fragment = `
   varying vec3 world;
   uniform sampler2D shore;
-  uniform float time, night;
+  uniform float time, night, swell, cloud, mist;
+  uniform vec3 horizon;
   uniform vec3 tap;
   float hash(vec2 p) {
     p = fract(p * vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y);
@@ -30,7 +38,8 @@ const fragment = `
     vec2 k1=vec2(3.9,1.35),k2=vec2(-1.8,3.3),k3=vec2(2.3,-2.2);
     vec2 grad=k1*cos(dot(k1,q)-time*1.2)*.014+k2*cos(dot(k2,q)+time*1.55)*.013+k3*cos(dot(k3,q)-time*.77)*.012;
     vec3 eye=normalize(cameraPosition-world);
-    vec3 n=normalize(vec3(grad.x,1.,grad.y));
+    vec3 normal=normalize(cross(dFdx(world),dFdy(world)));
+    vec3 n=normalize(normal+vec3(grad.x,0.,grad.y));
     float fres=.02+.98*pow(1.-max(.0,dot(eye,n)),4.);
     vec2 bedPoint=p+grad*min(depth,4.)*.35;
     vec3 shallow=mix(vec3(.06,.63,.55),vec3(.035,.29,.32),night);
@@ -58,8 +67,11 @@ const fragment = `
     float sparkle=smoothstep(.83,.99,flecks)*pow(max(0.,dot(n,eye)),3.);
     color+=vec3(.95,.80,.62)*sun*.42+vec3(.28,.52,.53)*sparkle*(1.-night*.42);
     color=mix(color,mix(vec3(.52,.68,.77),vec3(.145,.22,.37),night),fres*.65);
-    float fog=smoothstep(42.,106.,distance(cameraPosition,world));
-    gl_FragColor=vec4(mix(color,mix(vec3(.66,.76,.81),vec3(.19,.27,.40),night),fog),1.);
+    float crest=smoothstep(.14,.24,(world.y-.035)/swell+flecks*.04);
+    color=mix(color,foam,crest*(.27+.35*flecks)*min(1.2,swell));
+    color=mix(color,color*.56+vec3(.08,.10,.12),cloud);
+    float fog=smoothstep(30.-17.*mist,106.-47.*mist,distance(cameraPosition,world));
+    gl_FragColor=vec4(mix(color,horizon,fog),1.);
   }`;
 
 export function makeWater(coasts) {
@@ -78,10 +90,21 @@ export function makeWater(coasts) {
   field.minFilter=field.magFilter=T.LinearFilter;field.needsUpdate=true;
   const material=new T.ShaderMaterial({
     uniforms:{shore:{value:field},time:{value:0},night:{value:.25},tap:{value:new T.Vector3(0,0,-20)}},
-    vertexShader:`varying vec3 world; void main(){world=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);}`,
+    vertexShader:`varying vec3 world; uniform float time,swell;
+      void main(){world=(modelMatrix*vec4(position,1.)).xyz;
+        vec2 p=world.xz;
+        world.y+=swell*(${displacement});
+        gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+      }`,
+    extensions:{derivatives:true},
     fragmentShader:fragment,
   });
-  const mesh=new T.Mesh(new T.PlaneGeometry(245,245),material);
+  Object.assign(material.uniforms,{swell:{value:1},cloud:{value:0},mist:{value:0},horizon:{value:new T.Color()}});
+  // Concentrate triangles close to the archipelago; the horizon needs few.
+  const surface=new T.PlaneGeometry(245,245,208,208), pos=surface.attributes.position;
+  const warp=v=>v*.44+.56*v*Math.pow(v/122.5,6);
+  for(let i=0;i<pos.count;i++)pos.setXY(i,warp(pos.getX(i)),warp(pos.getY(i)));
+  const mesh=new T.Mesh(surface,material);
   mesh.rotation.x=-Math.PI/2;mesh.position.y=.035;
   return {mesh, uniform:material.uniforms, dispose:()=>field.dispose()};
 }
