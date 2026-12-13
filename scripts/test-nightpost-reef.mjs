@@ -10,6 +10,7 @@ const ready='document.querySelector(".harbor")?.dataset.map==="live"';
 try {
   await viewport(390,844);await navigate();await waitFor(ready);
   await tap('[data-sky-toggle]');
+  assert.ok(await evaluate('document.querySelector(".harbor-tools").hidden'));
   await evaluate(`{const el=document.querySelector('[data-hour]');el.value=1350;el.dispatchEvent(new Event('input'));}`);
   await tap('[data-weather="4"]');
   await waitFor('document.querySelector("[data-sky-toggle]").textContent.includes("预览 22:30 · 风暴")');
@@ -22,6 +23,7 @@ try {
   await tap('[data-now]');
   await waitFor('document.querySelector("[data-sky-toggle]").textContent.startsWith("当地")');
   await tap('[data-sky-toggle]');
+  assert.ok(await evaluate('!document.querySelector(".harbor-tools").hidden'));
   await tap('[data-harbor-mode=swim]');
   await waitFor('document.querySelector(".voyage-panel").dataset.depth==="surface"');
   await tap('[data-dive]');
@@ -34,6 +36,20 @@ try {
         document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===b);
     })`),'controls at '+w+'x'+h);
   }
+  // The second finger should orbit, not turn the stick gesture into a pinch.
+  const stick=await evaluate('(()=>{const r=document.querySelector(".voyage-stick").getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,id:1}})()');
+  const moved={...stick,y:stick.y-34},look={x:400,y:160,id:2};
+  const touch=(type,...touchPoints)=>b.send('Input.dispatchTouchEvent',{type:'touch'+type,touchPoints});
+  const position='document.querySelector(".voyage-panel").dataset.position';
+  const start=await evaluate(position);
+  await touch('Start',stick);await touch('Move',moved);
+  await touch('Start',moved,look);await touch('Move',moved,{...look,x:460});
+  await waitFor(position+'!=='+JSON.stringify(start)+' && document.querySelector(".harbor").dataset.camera==="free"');
+  await touch('End');
+  await waitFor('!document.querySelector(".voyage-stick").hasAttribute("data-active")');
+  const stopped=await evaluate(position);
+  await new Promise(resolve=>setTimeout(resolve,350));
+  assert.equal(await evaluate(position),stopped);
   await tap('[data-dive]');
   await waitFor('document.querySelector("[data-relic]").hidden');
   await tap('[data-dive]');

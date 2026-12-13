@@ -171,6 +171,8 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
   let observed='',showUntil=0;
   function skyOpen(open){
     skyPanel.hidden=!open;skyToggle.setAttribute('aria-expanded',String(open));
+    shell.querySelector('.harbor-tools').hidden=open;
+    if(open)skyPanel.scrollTop=0;
   }
   function reefStatus(){
     const s=scene.swim;

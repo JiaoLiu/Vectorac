@@ -319,6 +319,7 @@ body[data-nightpost-view=jobs] {overscroll-behavior:none;}
   border-radius: 8px; background: #f7ebd3; color: #223c3c; box-shadow: 0 3px 12px #142e404d;
 }
 .harbor-tools button[aria-expanded=true] { background: #b85541; color: #fff1dc; }
+.harbor-tools[hidden] {display:none;}
 .jobs .letter {
   position: absolute; z-index: 10; top: max(138px,calc(env(safe-area-inset-top) + 133px)); left: max(12px,env(safe-area-inset-left));
   width: min(330px,calc(100% - 24px)); max-height: 46%; overflow: auto; margin: 0; padding: 13px 15px;
