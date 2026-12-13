@@ -84,8 +84,12 @@ export function weatherAt(hour,day,override=-1) {
   const from=slot?id(slot-1):override>=0?override:cycle[((day-1)*5+11)%12];
   const current=id(slot), u=limit((hour-slot*2)*6,0,1);
   const blend=values=>values[from]+(values[current]-values[from])*u*u*(3-2*u);
+  const hours=day*24+hour;
+  // Long lulls in fair weather; a fog bank can leave the sea completely still.
+  const breeze=limit(.36+.74*Math.sin(hours*1.27)+.31*Math.sin(hours*.61),0,1);
   return {name:climates[current],cloud:blend([0,.45,.55,.68,.92]),mist:blend([0,.13,1,.32,.48]),
-    rain:blend([0,0,0,.42,1]),swell:blend([.85,1,.68,1.32,1.86])};
+    rain:blend([0,0,0,.42,1]),swell:blend([.49*breeze,.48+.44*breeze,0,1.07+.36*breeze,1.94]),
+    wind:hours*.43+1.26*Math.sin(hours*.81)};
 }
 export const reefFish=['coral','clown','parrot','pearlray','violet','amber','moon'];
 export function observeFish(state,id){
@@ -121,9 +125,12 @@ export function collectRelic(state,index,swimmer) {
   if(!item || !swimmer.diving || mask&(1<<index) || !(Math.hypot(item.x-swimmer.x,item.z-swimmer.z)<1.45) || swimmer.lift>1)return null;
   return {...state,reefMarks:mask|(1<<index)};
 }
+function screenMotion(steer,thrust,yaw){
+  return [steer*Math.cos(yaw)-thrust*Math.sin(yaw),-steer*Math.sin(yaw)-thrust*Math.cos(yaw)];
+}
 export function swimStep(s,dt,yaw,controls) {
-  const {steer,thrust}=controls;
-  let dx=steer*Math.cos(yaw)-thrust*Math.sin(yaw), dz=-steer*Math.sin(yaw)-thrust*Math.cos(yaw);
+  const steer=controls.stickX||controls.steer,thrust=controls.thrust||controls.stickY||0;
+  let [dx,dz]=screenMotion(steer,thrust,yaw);
   if(steer||thrust)s.target=null;
   else if(s.target) {
     dx=s.target[0]-s.x;dz=s.target[1]-s.z;
@@ -131,7 +138,8 @@ export function swimStep(s,dt,yaw,controls) {
   }
   const length=Math.hypot(dx,dz);
   if(!length)return;
-  const step=Math.min(length,dt*(s.z>16?4.4:2.85))/length;
+  const speed=s.target?1:Math.min(length,1);
+  const step=Math.min(length,dt*speed*(s.z>16?4.4:2.85))/length;
   s.h=Math.atan2(dx,dz);
   [s.x,s.z]=swimPoint(s.x+dx*step,s.z+dz*step);
 }
@@ -182,7 +190,7 @@ export function navigable(x,z,coasts,radius=1.18) {
     return Math.hypot(dx,dz)>c.outline(Math.atan2(dz,dx))+radius/Math.min(c.sx,c.sz);
   });
 }
-export function stepFleet(fleet,dt,water,helm={}) {
+export function stepFleet(fleet,dt,water,helm={},yaw=0) {
   dt=limit(dt,0,.10);
   for(const b of fleet) {
     if(b.player && !helm.active) continue;
@@ -190,9 +198,17 @@ export function stepFleet(fleet,dt,water,helm={}) {
     const dx=dest?dest[0]-b.x:0,dz=dest?dest[1]-b.z:0;
     const dist=Math.hypot(dx,dz);
     if(!b.player && dist<1) b.leg=(b.leg+1)%b.route.length;
-    const manual=b.player && (helm.thrust || helm.steer);
-    const speed=b.player?(manual?(helm.thrust||0)*3.4:dest&&dist>.35?2.6:0):.98;
-    if(manual) b.h+=(helm.steer||0)*dt*1.65;
+    const stick=b.player && Math.hypot(helm.stickX||0,helm.stickY||0);
+    const manual=b.player && (stick || helm.thrust || helm.steer);
+    let speed=b.player?(manual?(helm.thrust||0)*3.4:dest&&dist>.35?2.6:0):.98;
+    if(stick){
+      const [sx,sz]=screenMotion(helm.stickX,helm.stickY,yaw);
+      const turn=Math.atan2(sx,sz)-b.h;
+      const delta=Math.atan2(Math.sin(turn),Math.cos(turn));
+      b.h+=limit(delta,-dt*3.7,dt*3.7);
+      // Pivot before accelerating so an abrupt reversal never drives into a pier.
+      speed=(helm.thrust||stick)*3.4*Math.max(0,Math.cos(delta));
+    }else if(manual) b.h+=(helm.steer||0)*dt*1.65;
     else if(dest && dist>.2) {
       const delta=Math.atan2(Math.sin(Math.atan2(dx,dz)-b.h),Math.cos(Math.atan2(dx,dz)-b.h));
       b.h+=limit(delta,-dt*1.4,dt*1.4);

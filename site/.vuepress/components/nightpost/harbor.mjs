@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { mergeBufferGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { initial, paths, stops } from './harbor-layout.mjs';
-import { makeWater, waveHeight } from './harbor-water.mjs';
+import { makeWater } from './harbor-water.mjs';
 import { makeReef } from './harbor-reef.mjs';
 import { bedDepth, diveSites, setHour, swimPoint, swimStep, weatherAt } from './harbor-world.mjs';
 import { createWildlife } from './harbor-wildlife.mjs';
@@ -591,6 +591,7 @@ export function makeScene(root) {
       fragmentShader:'varying vec2 u;void main(){float f=abs(u.x-.5);float a=exp(-abs(f-u.y*.43)*33.)*sin(3.14159*u.y);gl_FragColor=vec4(.57,.86,.84,a*.38);}' }),
       0,.012,-1.69);
     wake.rotation.x=-Math.PI/2;
+    craft.userData.wake=wake;
     return craft;
   }
   const boats=[boat(0x764c46,1.11),boat(0x3e6067,.82),boat(0x72483b,.91),boat(0x286761,.98)];
@@ -670,7 +671,7 @@ export function makeScene(root) {
     box(diver,suit,side*.25,.03,.12,.11,.12,.4).rotation.y=side*.53;
     return box(diver,mint,side*.13,0,-.51,.17,.06,.42);
   });
-  let reef,weather=-1;
+  let reef,weather=-1,seaLevel=-1,direction=-1,swell=0;
   const drops=[];
   for(let i=0;i<960;i++){
     const x=Math.random()*26-13,y=Math.random()*24-12,z=Math.random()*26-13;
@@ -707,7 +708,7 @@ export function makeScene(root) {
       avatar.x=0;avatar.z=2.05*hallScale.z;avatar.dest=null;
       goal=[.02,floor?.52:.79,roomX,floor?0:avatar.z,floor?.84:.54];pose=[...goal];camDirty=true;
     } else if(helm.active) {
-      goal=[-.16,.50,captain.x,captain.z,.62];
+      goal=[captain.h+Math.PI,.50,captain.x,captain.z,.62];
     } else if(tracking) {
       const stop=stops[stopIndex];
       goal=[stopIndex===2?.64:-.48,.40,stop.x,stop.z,.35];
@@ -793,6 +794,8 @@ export function makeScene(root) {
     advanceClock(clock,localHour(now),dt,immediate);
     const day=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())/86400000;
     const front=weatherAt(clock.worldHour,day,weather);
+    swell=sea.update(time,dt,front,seaLevel,direction,immediate);
+    const tide=sea.height;
     const minutes=Math.floor(clock.worldHour*60),pad=n=>String(n).padStart(2,'0');
     const status=(clock.hourOffset||clock.skipHours?'预览 ':'当地 ')+pad(Math.floor(minutes/60))+':'+pad(minutes%60)+' · '+front.name;
     const dial=root.querySelector('[data-sky-toggle]');
@@ -805,7 +808,7 @@ export function makeScene(root) {
     const skyLabel=(duskLevel>.5?'☾ ':'☀ ')+skyName;
     if(clockLabel.textContent!==skyLabel) clockLabel.textContent=skyLabel;
     clockLabel.setAttribute('aria-pressed',String(clock.skipHours>0?skyAt(clock.worldHour+clock.skipHours).night>.5:duskLevel>.5));
-    stepFleet(fleet,dt,water,helm);
+    stepFleet(fleet,dt,water,helm,pose[0]);
     if(helm.active) {goal[2]=captain.x;goal[3]=captain.z;}
     leader.person.visible=!swim.active;
     diver.visible=swim.active;
@@ -817,7 +820,7 @@ export function makeScene(root) {
       const depth=swim.diving?maxDepth-swim.lift:0;
       if(depth!==swim.depth)camDirty=true;
       swim.depth=depth;
-      diver.position.set(swim.x,swim.diving?-depth+.07*Math.sin(time*2):waveHeight(swim.x,swim.z,time,front.swell)+.065,swim.z);
+      diver.position.set(swim.x,swim.diving?-depth+.07*Math.sin(time*2):tide(swim.x,swim.z)+.065,swim.z);
       diver.rotation.y=swim.h;
       fins.forEach((fin,i)=>fin.rotation.x=Math.sin(time*7+i*Math.PI)*.55);
     }
@@ -839,7 +842,6 @@ export function makeScene(root) {
       return moving;
     }
     sea.uniform.night.value=duskLevel;
-    sea.uniform.time.value=time;
     const cloud=inside?0:front.cloud;
     scene.background.copy(daySky).lerp(nightSky,duskLevel).lerp(sunset,sky.twilight*.78).lerp(overcast,cloud*(1-.78*duskLevel));
     scene.fog.color.copy(scene.background);
@@ -847,7 +849,6 @@ export function makeScene(root) {
     const framing=Math.max(1,camera.position.distanceTo(look)/24);
     scene.fog.density=inside?.012:(.009+front.mist*.017)/framing;
     sea.uniform.horizon.value.copy(scene.background);
-    sea.uniform.swell.value=front.swell;
     sea.uniform.cloud.value=cloud;
     sea.uniform.mist.value=front.mist/framing;
     shower.visible=!inside && front.rain>0;
@@ -874,14 +875,16 @@ export function makeScene(root) {
     sunHalo.position.copy(sun.position);moonHalo.position.copy(moon.position);
     sun.visible=sunHalo.visible=sun.position.y>-.8 && cloud<.6;
     moon.visible=moonHalo.visible=moon.position.y>-.8 && cloud<.6;
-    const tide=(x,z)=>waveHeight(x,z,time,front.swell);
     wildlife(time,duskLevel,dt,captain,tide);
     rotatingLight.rotation.y=-.95+time*.38;
     for(let i=0;i<boats.length;i++) {
       const b=boats[i],ship=fleet[i];
       const dx=Math.sin(ship.h)*.7,dz=Math.cos(ship.h)*.7;
+      if(dt || immediate)b.userData.wake.visible=dt>0 && (ship.x!==b.position.x || ship.z!==b.position.z);
       b.position.set(ship.x,.09+tide(ship.x,ship.z),ship.z);
-      b.rotation.set((tide(ship.x-dx,ship.z-dz)-tide(ship.x+dx,ship.z+dz))*.52,ship.h,.055*Math.sin(time*1.4+i),'YXZ');
+      const pitch=tide(ship.x-dx,ship.z-dz)-tide(ship.x+dx,ship.z+dz);
+      const roll=tide(ship.x+dz,ship.z-dx)-tide(ship.x-dz,ship.z+dx);
+      b.rotation.set(pitch*.52,ship.h,roll*.43,'YXZ');
     }
     walkers.forEach((h,i)=>{
       const [ax,az,bx,bz]=streets[i],delta=h.to-h.p;
@@ -986,6 +989,8 @@ export function makeScene(root) {
       goal[1]=.33;goal[4]=swim.diving?.33:.24;pose=[...goal];camDirty=true;
     },
     setTime:hour=>setHour(clock,localHour(),hour),setWeather:id=>{weather=id;},
+    setSea:level=>{seaLevel=level;},setWind:degrees=>{direction=degrees;},
+    get seaState(){return swell===0?'静海':swell<.55?'微浪':swell<1.5?'涌浪':'风浪';},
     zoom:ratio=>{tracking=false;goal[4]=T.MathUtils.clamp(goal[4]*ratio,.19,2.5);},
     helm,station:i=>{const s=courtStations[i];avatar.dest=[s.x,s.z];},
     atStation:i=>Math.hypot(avatar.x-courtStations[i].x,avatar.z-courtStations[i].z)<.22,

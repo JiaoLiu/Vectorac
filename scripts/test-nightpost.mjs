@@ -8,6 +8,70 @@ import { FISH_TENSION_WARNING, SHOAL_BONUS, castLine, fisheries, fishSpecies, ho
 import { advanceClock,courtAction,courtStations,createFleet,dolphinTrack,dolphinWaters,fortGround,hallPoint,localHour,mainGround,navigable,northRoad,onGround,orchardRoad,skyAt,stepFleet } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
 import { climates,collectRelic,observeFish,reefFish,relics,setHour,swimStep,weatherAt } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
 import { bedDepth,diveSites,gates,passGate,swimPoint } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
+import { makeWater,waveField } from '../site/.vuepress/components/nightpost/harbor-water.mjs';
+
+test('sea calms completely on foggy and windless days, even after a storm',()=>{
+  const sea=waveField(),fog=weatherAt(7,20800,2);
+  assert.ok(Array.from({length:24},(_,h)=>weatherAt(h,20800,0).swell).includes(0));
+  assert.equal(sea.update(0,0,fog),0);
+  sea.update(1,0,weatherAt(7,20800,4),-1,-1,true);
+  assert.ok(sea.update(1,.1,fog)>0);
+  for(let i=1;i<35;i++)sea.update(i*.1,.1,fog);
+  assert.equal(sea.height(20,-23),0);
+  assert.equal(sea.height(-45,2),0);
+});
+
+test('wind steers the dominant train without losing cross seas or jumping phase',()=>{
+  const sea=waveField(),front=weatherAt(9,20800);
+  const energy=axis=>sea.waves.reduce((sum,w)=>sum+Math.sign(w[axis])*w.w**2,0);
+  sea.update(13,0,front,1,0);
+  assert.ok(energy('x')>0 && sea.waves.some(w=>w.y<-.5 && w.w>.01));
+  const before=sea.height(24,16);
+  sea.update(13,0,front,1,180);
+  assert.equal(sea.height(24,16),before);
+  sea.update(13,0,front,1,180,true);
+  assert.ok(energy('x')<0);
+  assert.notEqual(sea.height(24,16),before);
+  sea.update(13,0,front,0,90,true);
+  assert.equal(sea.height(24,16),0);
+});
+
+test('same wind, quieter lee shore and sheltered pier than open water',()=>{
+  const sea=makeWater([{x:0,z:0,sx:3,sz:3,outline:()=>1}]);
+  const power=[0,0,0,0];
+  for(let i=0;i<200;i++){
+    sea.update(i*.25,.1,{},1,0);
+    [[6,0],[-6,0],[0,5],[20,14]].forEach(([x,z],j)=>power[j]+=sea.height(x,z)**2);
+  }
+  assert.ok(power[0]<power[1]*.3 && power[2]<power[3]*.05 && power[1]<power[3]);
+  sea.mesh.material.dispose();sea.mesh.geometry.dispose();sea.dispose();
+});
+
+test('analog swimming follows camera at partial speed; releasing cancels manual motion',()=>{
+  const s={x:0,z:8,target:[0,23]};
+  swimStep(s,.1,Math.PI,{steer:0,thrust:0,stickX:0,stickY:.5});
+  assert.ok(Math.abs(s.z-8-.1425)<.00001);
+  assert.equal(s.target,null);
+  const z=s.z;
+  swimStep(s,.1,0,{steer:0,thrust:0,stickX:0,stickY:0});
+  assert.equal(s.z,z);
+  swimStep(s,.1,Math.PI/2,{steer:0,thrust:0,stickX:0,stickY:1});
+  assert.ok(s.x<-.28);
+});
+
+test('analog helm turns to face screen direction before advancing, still checks collisions',()=>{
+  const boat=createFleet().at(-1),helm={active:true,stickX:0,stickY:1};
+  stepFleet([boat],.1,()=>true,helm,0);
+  assert.equal(boat.z,6.3);
+  for(let i=0;i<20;i++)stepFleet([boat],.05,()=>true,helm,0);
+  assert.ok(boat.z<6);
+  const z=boat.z;
+  stepFleet([boat],.1,()=>false,helm,0);
+  assert.equal(boat.z,z);
+  assert.ok(boat.blocked);
+  stepFleet([boat],.1,()=>true,{active:true},0);
+  assert.equal(boat.z,z);
+});
 
 test('deep water gates require proximity and depth, each rewards once',()=>{
   let state=initialState();

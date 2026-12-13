@@ -354,6 +354,9 @@ body[data-nightpost-view=jobs] {overscroll-behavior:none;}
 .sky-panel button,.harbor-atlas button {min-height:42px;border:none;border-radius:7px;background:#f7ebd3;color:#21383a;font:600 13px system-ui;}
 .weather-choices,.sky-panel [data-now] {grid-column:1/-1;}
 .weather-choices {display:grid;grid-template-columns:repeat(3,1fr);gap:4px;}
+.weather-choices.sea-options {grid-template-columns:auto repeat(5,minmax(0,1fr));align-items:center;}
+.sea-options button {padding-inline:2px;white-space:nowrap;}
+.sky-panel:not([hidden]) {width:min(306px,calc(100% - 26px - env(safe-area-inset-left) - env(safe-area-inset-right)));box-sizing:border-box;}
 .sky-panel {max-height:calc(100dvh - 145px - env(safe-area-inset-bottom));overflow:auto;}
 .weather-choices [aria-pressed=true],.harbor-atlas :is([aria-pressed=true],[aria-expanded=true]) {background:#b85541;color:#fff4df;}
 .voyage-panel :is([data-reef-pad],[data-court-pad]):not([hidden]) {display:grid;grid-template-columns:1fr 1fr;gap:4px;}
@@ -433,6 +436,68 @@ body[data-nightpost-view=jobs] {overscroll-behavior:none;}
   }
   .voyage-panel [data-sail-pad] { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; }
   .voyage-panel [data-helm] { min-width: 0; padding-inline: 4px; }
+}
+.voyage-stick {display:none;}
+@media (any-pointer:coarse), (max-width:960px) {
+  .jobs .harbor:is([data-activity=swim],[data-activity=sail]) {
+    --pad-bottom:calc(max(12px,env(safe-area-inset-bottom)) + 62px);
+    --pad-right:max(14px,env(safe-area-inset-right));
+    --stick:clamp(102px,30vmin,138px);
+    --info-top:calc(158px + env(safe-area-inset-top));
+  }
+  .harbor:is([data-activity=swim],[data-activity=sail]) .voyage-stick {
+    position:absolute;z-index:9;bottom:var(--pad-bottom);left:max(18px,env(safe-area-inset-left));
+    width:var(--stick);aspect-ratio:1;display:grid;place-items:center;touch-action:none;
+    background:radial-gradient(circle,#103035b8 28%,#173a4166 30% 58%,#10303580 59%);
+    border:2px solid #fae4af9e;border-radius:50%;box-shadow:inset 0 0 0 5px #14373b55,0 4px 18px #001d3538;
+  }
+  .voyage-stick::before {content:"";position:absolute;inset:6%;border-radius:50%;
+    background:repeating-conic-gradient(from -6deg,#ffebbdcc 0 12deg,transparent 12deg 90deg);
+    mask:radial-gradient(circle,transparent 59%,black 61%);}
+  .voyage-stick i {width:42%;aspect-ratio:1;border-radius:50%;pointer-events:none;
+    background:radial-gradient(circle at 40% 26%,#fff4cf,#efc485 80%);border:2px solid #ffedc7;
+    box-shadow:0 3px 10px #001c31aa,inset 0 0 0 4px #99704233;transition:transform .12s ease-out;}
+  .voyage-stick[data-active] i {transition:none;background:#98f5de;}
+  .jobs .harbor:is([data-activity=swim],[data-activity=sail]) .voyage-panel:not([hidden]) {
+    width:auto;bottom:var(--pad-bottom);right:var(--pad-right);padding:0;max-height:none;
+    display:flex;align-items:center;gap:6px;justify-content:flex-end;flex-direction:row;
+    background:none;border:none;overflow:visible;pointer-events:none;padding-bottom:70px;
+  }
+  .harbor:is([data-activity=swim],[data-activity=sail]) .voyage-info {
+    position:fixed;top:var(--info-top);left:50%;transform:translateX(-50%);text-align:center;
+    background:#102f36b8;border-radius:12px;padding:4px 10px;color:#fff1ce;
+    font:12px/1.45 system-ui;width:max-content;max-width:86vw;font-variant-numeric:tabular-nums;
+  }
+  .jobs .harbor:is([data-activity=swim],[data-activity=sail]) .voyage-panel button {
+    pointer-events:auto;font-size:12px;background:#102f36db;color:#ffedcd;
+    border:1px solid #f2d7a4a1;border-radius:20px;padding:0 8px;white-space:nowrap;
+  }
+  .jobs .harbor .voyage-panel [data-reef-pad]:not([hidden]) {display:flex;gap:6px;}
+  .jobs .harbor .voyage-panel [data-sail-pad]:not([hidden]) {
+    position:absolute;bottom:0;right:0;display:flex;gap:8px;align-items:end;flex-direction:row-reverse;
+  }
+  .voyage-panel :is([data-helm=left],[data-helm=right]) {display:none;}
+  .jobs .harbor .voyage-panel [data-sail-pad] button {width:52px;height:52px;border-radius:50%;font-size:14px;}
+  .jobs .harbor .voyage-panel [data-sail-pad] [data-helm=go] {
+    width:62px;height:62px;color:#173637;background:#f5d69cf2;border:2px solid #ffefcf;box-shadow:0 3px 12px #07263170;
+  }
+  .jobs .harbor .depth-pad:not([hidden]) {
+    right:calc(var(--pad-right) + 130px);left:auto;bottom:var(--pad-bottom);padding:0;
+    grid-template-columns:repeat(2,46px);gap:2px 4px;background:none;
+  }
+  .depth-pad output {grid-column:1/-1;grid-row:1;color:white;text-shadow:0 1px 4px #041e31;line-height:16px;}
+  .jobs .depth-pad button {color:#ccfff7;background:#113745db;border:1px solid #9ce6dd85;border-radius:50%;font:600 12px system-ui;padding:0;}
+  .jobs .harbor .voyage-panel [data-sail-pad] button:active,.jobs .depth-pad button:active {background:#98f5de;color:#153134;transform:scale(.94);}
+}
+@media (max-width:380px) and (orientation:portrait) {
+  .jobs .harbor[data-activity=swim] .voyage-stick {bottom:calc(var(--pad-bottom) + 133px);}
+}
+@media (orientation:landscape) and (max-height:510px) {
+  .jobs .harbor:is([data-activity=swim],[data-activity=sail]) {
+    --pad-bottom:calc(max(10px,env(safe-area-inset-bottom)) + 56px);
+    --info-top:calc(55px + env(safe-area-inset-top));
+  }
+  .harbor:is([data-activity=swim],[data-activity=sail]) .voyage-info {left:57%;max-width:37vw;}
 }
 .harbor-receipt {
   position: absolute; z-index: 4; transform: translateX(-50%); pointer-events: none;

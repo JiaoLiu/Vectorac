@@ -13,6 +13,12 @@ try {
   await evaluate(`{const el=document.querySelector('[data-hour]');el.value=1350;el.dispatchEvent(new Event('input'));}`);
   await tap('[data-weather="4"]');
   await waitFor('document.querySelector("[data-sky-toggle]").textContent.includes("预览 22:30 · 风暴")');
+  await tap('[data-sea="0"]');
+  await waitFor('document.querySelector(".harbor-tide span").textContent==="静海"');
+  await tap('[data-wind="180"]');
+  await tap('[data-sea="-1"]');
+  await waitFor('document.querySelector(".harbor-tide span").textContent==="风浪"');
+  assert.equal(await evaluate('document.querySelector("[data-wind][aria-pressed=true]").dataset.wind'),'180');
   await tap('[data-now]');
   await waitFor('document.querySelector("[data-sky-toggle]").textContent.startsWith("当地")');
   await tap('[data-sky-toggle]');
