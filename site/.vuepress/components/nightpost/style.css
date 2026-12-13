@@ -298,8 +298,11 @@ body[data-nightpost-view=jobs] > .top > * { pointer-events: auto; }
 body[data-nightpost-view=jobs] main { padding: 0; min-height: 0; }
 .jobs { position: fixed; inset: 0; width: 100%; max-width: none; height: 100dvh; isolation: isolate; }
 body[data-nightpost-view=jobs],body[data-nightpost-view=jobs] * {
-  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-user-drag:none;
+  -webkit-tap-highlight-color: transparent;
 }
+body[data-nightpost-view=jobs] {overscroll-behavior:none;}
+.jobs :is(.harbor-scene canvas,[data-helm],.fish-panel[data-phase=reel] [data-fish-action]) {touch-action:none;}
 .jobs .harbor { position: absolute; inset: 0; border: 0; border-radius: 0; height: 100%; box-shadow: none; }
 .jobs .harbor::after { background: linear-gradient(180deg,#142b404f,transparent 20% 78%,#101e3179); }
 .jobs [data-map=live] .harbor-scene { touch-action: none; }
@@ -348,20 +351,38 @@ body[data-nightpost-view=jobs],body[data-nightpost-view=jobs] * {
 .sky-panel:not([hidden]) {position:absolute;z-index:15;bottom:calc(69px + env(safe-area-inset-bottom));left:max(12px,env(safe-area-inset-left));background:#102f36f5;color:#ffdda8;border:1px solid #e6c18585;padding:12px;border-radius:12px;display:grid;gap:10px;grid-template-columns:1fr 1fr;font-size:13px;}
 .sky-panel label {display:flex;align-items:center;gap:8px;grid-column:1/-1;}
 .sky-panel input {flex:1;min-height:34px;accent-color:#e7b866;touch-action:none;}
-.sky-panel :is(button,select) {min-height:42px;border:none;border-radius:6px;background:#f7ebd3;color:#21383a;}
+.sky-panel button,.harbor-atlas button {min-height:42px;border:none;border-radius:7px;background:#f7ebd3;color:#21383a;font:600 13px system-ui;}
+.weather-choices,.sky-panel [data-now] {grid-column:1/-1;}
+.weather-choices {display:grid;grid-template-columns:repeat(3,1fr);gap:4px;}
+.sky-panel {max-height:calc(100dvh - 145px - env(safe-area-inset-bottom));overflow:auto;}
+.weather-choices [aria-pressed=true],.harbor-atlas :is([aria-pressed=true],[aria-expanded=true]) {background:#b85541;color:#fff4df;}
 .voyage-panel :is([data-reef-pad],[data-court-pad]):not([hidden]) {display:grid;grid-template-columns:1fr 1fr;gap:4px;}
 .voyage-panel [data-relic] {background:#82e6dc;}
 .voyage-panel [data-sail-pad]:not([hidden]) {display:grid;grid-template-columns:repeat(4,1fr);gap:4px;}
 .voyage-panel [data-helm] {font-size:14px;padding:3px;}
 .voyage-panel [data-interact] {grid-column:1/-1;}
+.floor-picker {display:grid;grid-column:1/-1;grid-template-columns:repeat(4,1fr);gap:4px;}
+.floor-picker [aria-pressed=true] {background:#b85541;color:white;}
+.voyage-panel:not([data-floor="0"]) [data-station] {grid-column:1/-1;}
+.depth-pad:not([hidden]) {position:absolute;z-index:9;left:max(12px,env(safe-area-inset-left));bottom:max(80px,calc(64px + env(safe-area-inset-bottom)));display:grid;gap:6px;text-align:center;background:#102f36ec;color:#b9f1e9;padding:5px;border-radius:10px;font:600 12px system-ui;}
+.depth-pad button {background:#f7ebd3;color:#21383a;border:0;border-radius:6px;min-height:44px;padding:0 6px;}
+.depth-pad button:active {background:#82e6dc;}
+@media(max-width:430px){
+  .harbor[data-activity=swim] .voyage-panel:not([hidden]) {width:min(257px,calc(100% - 100px));padding:6px;}
+  .harbor[data-activity=swim] .voyage-panel button {font-size:12px;padding:2px;}
+}
+@media(orientation:landscape) and (max-height:465px){
+  .harbor[data-activity=court] .voyage-panel {gap:3px;padding:5px;width:262px;}
+  .harbor[data-activity=court] .voyage-panel :is(button,b) {font-size:12px;padding:2px;}
+  .harbor[data-activity=court] [data-court-pad] {gap:3px;}
+  .harbor[data-activity=court] [data-court-pad]:has([data-interact]:not([hidden])) [data-station] {display:none;}
+}
 .harbor[data-activity=swim] .voyage-panel {width:min(257px,calc(100% - 24px));}
 @media(max-width:430px) {
   .jobs .harbor-camera {width:calc(100% - 24px);}
   .jobs .harbor-camera button {min-width:0;padding-inline:2px;flex:1;white-space:nowrap;}
   .jobs .harbor-camera [data-sky-toggle],.jobs .harbor-camera [data-camera=sun] {flex:0 0 auto;padding-inline:4px;font-size:11px;}
   .jobs .harbor-tools button {padding-inline:6px;}
-  .jobs .harbor-atlas {font-size:0;padding:3px;gap:0;}
-  .jobs .harbor-atlas select {font-size:13px;}
 }
 @media(orientation:landscape) and (max-height:465px) {
   .harbor[data-activity=swim] .voyage-panel {width:213px;gap:3px;padding:5px;}
@@ -369,9 +390,19 @@ body[data-nightpost-view=jobs],body[data-nightpost-view=jobs] * {
   .harbor[data-activity=swim] .voyage-panel button {font-size:12px;padding:2px;}
   .jobs .harbor:is([data-activity=swim],[data-activity=sail],[data-activity=court]) .harbor-camera {max-width:calc(100% - 262px);}
 }
-.harbor-atlas { display:none; position:absolute; z-index:9; right:max(12px,env(safe-area-inset-right)); top:max(90px,calc(env(safe-area-inset-top) + 83px)); padding:3px 6px 3px 10px; border-radius:9px; background:#fff3dc; color:#375550; font-size:12px; box-shadow:0 3px 16px #142e404d; }
 [data-map=live] .harbor-atlas { display:flex; align-items:center; gap:4px; }
-.harbor-atlas select { min-height:38px; max-width:28vw; background:#e8dec7; color:#233f41; border:0; border-radius:6px; }
+.harbor-atlas {display:none;position:absolute;z-index:18;right:max(12px,env(safe-area-inset-right));top:max(83px,calc(env(safe-area-inset-top) + 79px));}
+.harbor-atlas [data-atlas-toggle] {min-height:44px;padding-inline:12px;box-shadow:0 3px 12px #142e404d;}
+#island-routes {position:absolute;top:50px;right:0;display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:12px;
+  width:min(254px,calc(100vw - 24px));max-height:calc(100dvh - 175px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  color:#ffdda8;background:#102f36fa;border:1px solid #e6c18585;border-radius:12px;overflow:auto;overscroll-behavior:contain;box-shadow:0 8px 26px #10213155;}
+#island-routes b {grid-column:1/-1;font-size:13px;padding:3px;}
+#island-routes [data-route=ruins] {grid-column:1/-1;}
+@media(orientation:landscape) and (max-height:465px) {
+  #island-routes {grid-template-columns:repeat(4,1fr);width:min(435px,calc(100vw - 40px - env(safe-area-inset-right) - env(safe-area-inset-left)));max-height:calc(100dvh - 115px - env(safe-area-inset-bottom) - env(safe-area-inset-top));}
+  #island-routes [data-route=ruins] {grid-column:span 2;}
+  #island-routes button {font-size:12px;}
+}
 .fish-panel { max-height:calc(100dvh - 215px); overflow:auto; }
 .fish-panel ul:not([hidden]) { columns:1; list-style:none; padding:0; }
 .fish-panel li { padding:4px 0; border-top:1px solid #bfb29c; }

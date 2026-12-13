@@ -7,6 +7,31 @@ import { FINALE_ODDS, collectPack, deliver, finaleBand, initialState, isCollecte
 import { FISH_TENSION_WARNING, SHOAL_BONUS, castLine, fisheries, fishSpecies, hookFish, stepFishing } from '../site/.vuepress/components/nightpost/harbor-activities.mjs';
 import { advanceClock,courtAction,courtStations,createFleet,dolphinTrack,dolphinWaters,fortGround,hallPoint,localHour,mainGround,navigable,northRoad,onGround,orchardRoad,skyAt,stepFleet } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
 import { climates,collectRelic,observeFish,reefFish,relics,setHour,swimStep,weatherAt } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
+import { bedDepth,diveSites,gates,passGate,swimPoint } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
+
+test('deep water gates require proximity and depth, each rewards once',()=>{
+  let state=initialState();
+  assert.ok(bedDepth(diveSites.ruins.z)>18);
+  assert.deepEqual(swimPoint(100,100),[13,39]);
+  for(const g of gates){
+    const swimmer={...g,diving:true,depth:bedDepth(g.z)-2};
+    assert.equal(passGate(state,{...swimmer,depth:1}),null);
+    assert.equal(passGate(state,{...swimmer,diving:false}),null);
+    state=passGate(state,swimmer);
+    assert.equal(passGate(state,swimmer),null);
+  }
+  assert.equal(state.stamps,110);
+});
+
+test('tower requires gears and repaired clock before lighting the star chart',()=>{
+  let s=initialState();
+  assert.ok(!courtAction(s,6).state && !courtAction(s,5).state);
+  for(const i of [4,5,6]){
+    s=loadState(JSON.stringify(courtAction(s,i).state));
+    assert.equal(courtAction(s,i).state,undefined);
+  }
+  assert.equal(s.stamps,150);
+});
 
 test('reef sightings do not count as catches and the album pays only once',()=>{
   let s=initialState();

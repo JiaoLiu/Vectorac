@@ -3,7 +3,7 @@ import { collectPack, FINALE_ODDS, isCollected, PRICE, STORAGE_KEY, deliver, loa
 import { createAudio } from './audio.mjs';
 import { createShowcase, hasShowcase } from './showcase.mjs';
 import { harborMarkup, mountHarbor } from './harbor-layout.mjs';
-import { collectRelic, courtAction, observeFish } from './harbor-world.mjs';
+import { collectRelic, courtAction, observeFish, passGate } from './harbor-world.mjs';
 
 const main = document.querySelector('main');
 const dialog = document.querySelector('dialog');
@@ -227,7 +227,14 @@ function render() {
   if (island) {
     const map = harbor = mountHarbor(island, {
       getFish: () => state.fish || {},
-      getReef:()=>({mask:state.reefMarks&7,lit:!!state.reefLit,seen:state.reefSeen||{}}),
+      getReef:()=>({mask:state.reefMarks&7,lit:!!state.reefLit,seen:state.reefSeen||{},towerStep:state.towerStep||0,gates:state.gates||0}),
+      crossGate(s){
+        const next=passGate(state,s);
+        if(!next)return false;
+        persist(next);audio.play('seal');
+        main.querySelector('.letter [data-scroll-pack]').hidden=state.stamps<PRICE;
+        return true;
+      },
       observe(id){
         const next=observeFish(state,id);
         if(!next)return '';

@@ -95,12 +95,30 @@ export function observeFish(state,id){
   const reefSeen=Object.fromEntries([...seen,id].map(key=>[key,true]));
   return {...state,reefSeen,stamps:state.stamps+(seen.length+1===reefFish.length?100:0)};
 }
+export const diveSites={
+  swim:{x:-2,z:6.1,name:'珊瑚湾'},
+  wreck:{x:-6,z:19,name:'沉船湾'},
+  ruins:{x:3,z:31,name:'深海遗迹'},
+};
+export const bedDepth=z=>5+limit(z-13,0,23)*.76;
+export const gates=[{x:-6,z:23},{x:3,z:36}];
+export function passGate(state,s) {
+  if(!s.diving)return null;
+  const i=gates.findIndex(g=>Math.hypot(g.x-s.x,g.z-s.z,bedDepth(g.z)-2-s.depth)<1.1);
+  if(i<0 || state.gates&(1<<i))return null;
+  return {...state,gates:(state.gates&3)|(1<<i),stamps:state.stamps+30};
+}
+export function swimPoint(x,z){
+  z=limit(z,6,39);
+  // Stay west of the sandbar until clear of both the pier and the fishing islands.
+  return [limit(x,-10-limit(z-11,0,6),1+limit(z-11,0,6)*2),z];
+}
 export const relics=[
   {x:-2,z:9,name:'潮音贝'}, {x:-6,z:13,name:'月光珠'}, {x:.4,z:15,name:'沉船罗盘'},
 ];
 export function collectRelic(state,index,swimmer) {
   const item=relics[index], mask=state.reefMarks&7;
-  if(!item || !swimmer.diving || mask&(1<<index) || !(Math.hypot(item.x-swimmer.x,item.z-swimmer.z)<1.45))return null;
+  if(!item || !swimmer.diving || mask&(1<<index) || !(Math.hypot(item.x-swimmer.x,item.z-swimmer.z)<1.45) || swimmer.lift>1)return null;
   return {...state,reefMarks:mask|(1<<index)};
 }
 export function swimStep(s,dt,yaw,controls) {
@@ -113,18 +131,28 @@ export function swimStep(s,dt,yaw,controls) {
   }
   const length=Math.hypot(dx,dz);
   if(!length)return;
-  const step=Math.min(length,dt*2.65)/length;
+  const step=Math.min(length,dt*(s.z>16?4.4:2.85))/length;
   s.h=Math.atan2(dx,dz);
-  s.x=limit(s.x+dx*step,-8,1);
-  s.z=limit(s.z+dz*step,6,17);
+  [s.x,s.z]=swimPoint(s.x+dx*step,s.z+dz*step);
 }
+export const floorNames=['公会大厅','藏书阁','潮钟工坊','观星台'];
 export const courtStations=[
   {name:'商会柜台',x:-2.1,z:.95,note:'用 1 枚重复卡回赠的封蜡，换 12 张邮票。'},
   {name:'海图档案室',x:0,z:-1.65,note:'潮汐表藏在柜底，抄下第一枚航印。'},
   {name:'钟楼书房',x:2.1,z:.9,note:'钟楼保存着第二枚航印。找齐两枚，领 50 邮票。'},
   {name:'潮汐祭坛',x:0,z:.55,note:'献上三件海底遗珍，点亮潮汐之心，领取 100 邮票。'},
+  {name:'翻阅星谱',floor:1,x:-1.65,z:-.45,note:'星谱里藏着一枚星盘齿轮。'},
+  {name:'修复潮钟',floor:2,x:1.65,z:-.45,note:'装入藏书阁的齿轮，校准潮钟。'},
+  {name:'点亮星图',floor:3,x:0,z:.65,note:'潮钟校准后，转动星仪，领取 100 邮票。'},
 ].map(s=>({...s,x:s.x*hallScale.x,z:s.z*hallScale.z}));
 export function courtAction(state,index) {
+  if(index>=4 && index<=6){
+    const step=index-4, progress=state.towerStep||0;
+    if(progress>step)return {message:'这里的探索已完成。'};
+    if(progress<step)return {message:progress?'先到三楼修复潮钟。':'先到二楼翻阅星谱。'};
+    return {state:{...state,towerStep:step+1,stamps:state.stamps+(step===2?100:0)},
+      message:['找到星盘齿轮，去三楼修复潮钟。','潮钟开始转动，登顶点亮星图。','星图已点亮！+100 邮票。'][step]};
+  }
   if(index===3) {
     if(state.reefLit)return {message:'潮汐之心已经点亮。'};
     if((state.reefMarks&7)!==7)return {message:'从栈桥下水潜入珊瑚湾，找齐三件遗珍。'};

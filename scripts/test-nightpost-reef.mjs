@@ -10,9 +10,8 @@ const ready='document.querySelector(".harbor")?.dataset.map==="live"';
 try {
   await viewport(390,844);await navigate();await waitFor(ready);
   await tap('[data-sky-toggle]');
-  await evaluate(`for(const [selector,value,event] of [['[data-hour]',1350,'input'],['[data-weather]',4,'change']]){
-    const el=document.querySelector(selector);el.value=value;el.dispatchEvent(new Event(event));
-  }`);
+  await evaluate(`{const el=document.querySelector('[data-hour]');el.value=1350;el.dispatchEvent(new Event('input'));}`);
+  await tap('[data-weather="4"]');
   await waitFor('document.querySelector("[data-sky-toggle]").textContent.includes("预览 22:30 · 风暴")');
   await tap('[data-now]');
   await waitFor('document.querySelector("[data-sky-toggle]").textContent.startsWith("当地")');
@@ -23,7 +22,7 @@ try {
   await waitFor('document.querySelector(".voyage-panel").dataset.depth==="reef"');
   for(const [w,h] of [[320,740],[390,844],[568,320],[844,390]]){
     await viewport(w,h);
-    assert.ok(await evaluate(`[...document.querySelectorAll('.voyage-panel button,.harbor-camera button')].every(b=>{
+    assert.ok(await evaluate(`[...document.querySelectorAll('.voyage-panel button,.harbor-camera button,.depth-pad button')].every(b=>{
       const r=b.getBoundingClientRect();
       return !r.width || (r.top>=0 && r.right<=innerWidth && r.bottom<=innerHeight &&
         document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===b);
@@ -44,8 +43,34 @@ try {
   await waitFor('document.querySelector(".harbor").dataset.activity==="court" && !document.querySelector("[data-interact]").disabled');
   await tap('[data-interact]');await tap('[data-interact]');
   assert.equal((await state()).stamps,150);
+  for(const n of [1,2,3]){
+    await tap('button[data-floor="'+n+'"]');
+    await waitFor(`document.querySelector('.voyage-panel').dataset.floor==='${n}'`);
+    await tap('[data-station="'+(n+3)+'"]');
+    assert.ok(await evaluate('!document.querySelector("[data-interact]").hidden'),'selected station at '+(n+1)+'F');
+    await waitFor(`document.querySelector('.voyage-panel').dataset.floor==='${n}' && !document.querySelector("[data-interact]").disabled`);
+    await tap('[data-interact]');
+    assert.equal((await state()).towerStep,n);
+  }
+  assert.equal((await state()).stamps,250);
+  async function hold(key,ms){
+    const p=await evaluate(`(()=>{const r=document.querySelector('[data-helm="${key}"]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+    await b.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[p]});
+    await new Promise(r=>setTimeout(r,ms));
+    await b.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    assert.equal(await evaluate('String(getSelection())'),'');
+  }
+  const depth=()=>evaluate('parseFloat(document.querySelector(".depth-pad output").textContent)');
+  for(const site of ['wreck','ruins']){
+    await tap('[data-atlas-toggle]');await tap('[data-route="'+site+'"]');
+    await waitFor('document.querySelector(".voyage-panel").dataset.depth==="reef"');
+    const start=await depth();assert.ok(start>(site==='wreck'?7:17));
+    await hold('rise',680);assert.ok(await depth()<start);
+    await hold('sink',900);assert.ok(await depth()>start-.4);
+  }
   await navigate('/games/nightpost/?reef-reload#island');await waitFor(ready);
   assert.equal((await state()).reefLit,true);
+  assert.equal((await state()).towerStep,3);
   assert.deepEqual(b.errors,[]);
   console.log('Night Post: local clock, storm, touch controls, diving, relic pickup, castle hand-in and reload passed');
 } finally {

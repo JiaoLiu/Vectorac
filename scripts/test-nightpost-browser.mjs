@@ -89,7 +89,7 @@ try {
         ['selectstart','contextmenu','dragstart'].every(type=>!e.dispatchEvent(new Event(type,{bubbles:true,cancelable:true})));
     })()`));
   }
-  assert.ok(await evaluate('document.querySelector(".harbor-atlas select").dispatchEvent(new Event("contextmenu",{bubbles:true,cancelable:true}))'));
+  assert.ok(await evaluate('!document.querySelector("[data-atlas-toggle]").dispatchEvent(new Event("contextmenu",{bubbles:true,cancelable:true}))'));
   await evaluate('document.querySelector(".harbor").scrollIntoView({block:"center"})');
   assert.equal(await evaluate('getComputedStyle(document.querySelector(".jobs")).touchAction'), 'manipulation');
   const sea = await evaluate(`(() => {
@@ -133,7 +133,7 @@ try {
   await viewport(844, 390);
   await waitFor('document.querySelector(".harbor canvas").width > 820');
   assert.ok(await fullIsland());
-  const goTo=async id=>evaluate(`(()=>{const el=document.querySelector(".harbor-atlas select");el.value="${id}";el.dispatchEvent(new Event("change"))})()`);
+  const goTo=async id=>{await tap('[data-atlas-toggle]');await tap('[data-route="'+id+'"]');};
   await goTo('sail');
   await waitFor('!!document.querySelector(".voyage-panel").dataset.position');
   for(const [width,height] of [[844,390],[667,375],[568,320]]) {
@@ -162,15 +162,15 @@ try {
   assert.match(await evaluate('document.querySelector("[data-world-hint]").textContent'),/第一枚航印/);
   await tap('.voyage-panel [data-harbor-mode=roam]');
   for(const [id,name] of [['pearls','珍珠湾'],['wind','风帆屿'],['stars','星灯岬'],['harbor','归潮港']]) {
-    await evaluate(`(()=>{const select=document.querySelector('.harbor-atlas select');select.value='${id}';select.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+    await goTo(id);
     assert.ok((await evaluate('document.querySelector(".fish-panel p").textContent')).includes(name));
     assert.ok(await evaluate('(()=>{const b=document.querySelector("[data-fish-action]"),r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})()'));
   }
   await tap('[data-fish-action]');
-  assert.equal(await evaluate('document.querySelector(".harbor-atlas select").disabled'),true);
+  assert.equal(await evaluate('document.querySelector("[data-atlas-toggle]").disabled'),true);
   await tap('[data-camera="pier"]');
   assert.equal(await evaluate('document.querySelector(".fish-panel").hidden'),true);
-  assert.equal(await evaluate('document.querySelector(".harbor-atlas select").disabled'),false);
+  assert.equal(await evaluate('document.querySelector("[data-atlas-toggle]").disabled'),false);
   assert.equal(await evaluate('document.querySelector(".harbor").dataset.camera'),'pier');
   await tap('[data-camera="home"]');
   await viewport(440, 956);

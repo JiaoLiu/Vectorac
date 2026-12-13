@@ -3,7 +3,7 @@ import { mergeBufferGeometries } from 'three/examples/jsm/utils/BufferGeometryUt
 import { initial, paths, stops } from './harbor-layout.mjs';
 import { makeWater, waveHeight } from './harbor-water.mjs';
 import { makeReef } from './harbor-reef.mjs';
-import { setHour, swimStep, weatherAt } from './harbor-world.mjs';
+import { bedDepth, diveSites, setHour, swimPoint, swimStep, weatherAt } from './harbor-world.mjs';
 import { createWildlife } from './harbor-wildlife.mjs';
 import { fisheries, fishSpecies } from './harbor-activities.mjs';
 import { fishMesh } from './harbor-models.mjs';
@@ -262,7 +262,9 @@ export function makeScene(root) {
   for(let i=0;i<8;i++) box(citadel,trim,0,.83-i*.016,2.0+i*.25,1.22,.085,.29);
 
   // Separate playable room behind the gate; no camera at the harbor can see this set.
-  const roomX=220, hall=group(scene,roomX,0,0);
+  const floorX=i=>220+i*160;
+  let roomX=floorX(0),floor=0;
+  const hall=group(scene,roomX,0,0);
   box(hall,stone,0,-.18,0,7.4,.36,6.2);
   for(let i=-3;i<=3;i++) for(let j=-2;j<=2;j++)
     box(hall,(i+j)%2?trim:mat(0xb9b49f),i,.012,j, .985,.035,.98);
@@ -490,6 +492,60 @@ export function makeScene(root) {
     }
     for(const {geometry} of batch) geometry.dispose();
   }
+  // Separate interiors sit beyond each other's far plane. Their moving parts
+  // must not be folded into the exterior's static mesh batches.
+  const upper=[1,2,3].map(level=>{
+    const room=group(scene,floorX(level),0,0);
+    const accent=[null,redRoof,jade,royal][level];
+    box(room,level===1?timber:slate,0,-.21,0,15,.4,12);
+    box(room,accent,0,.02,.3,3,.05,10.4);
+    for(const s of [-1,1]){
+      box(room,gold,s*1.4,.06,.3,.06,.04,10.4);
+      box(room,trim,s*7.16,.42,0,.2,.86,11.2);
+      for(let j=-1;j<=1;j++){
+        cyl(room,trim,s*6.96,1.45,j*4.8,.22,.33,3);
+        lantern(room,s*6.6,2.25,j*4.8,1.7);
+      }
+    }
+    box(room,level===3?royal:timber,0,1.7,-5.6,14.7,3.4,.3);
+    return room;
+  });
+  const [stacks,workshop,observatory]=upper;
+  upper.forEach((room,i)=>{room.visible=false;});
+  for(let i=-2;i<=2;i++){
+    const x=i*2.62;
+    for(let row=0;row<4;row++){
+      box(stacks,ochre,x,.4+row*.72,-5,2.45,.12,.65);
+      for(let k=0;k<7;k++){
+        const h=.36+((k+row)%3)*.09;
+        box(stacks,[jade,redRoof,plaster,royal][(k+row)%4],x-1+k*.33,.47+row*.72+h/2,-4.91,.28,h,.44);
+      }
+    }
+  }
+  box(stacks,timber,-3.55,.48,-2.25,3.1,.96,1.1);
+  for(const s of [-1,1])box(stacks,trim,-3.55+s*.37,1.06,-2.25,.74,.1,.88).rotation.z=s*.16;
+  glow(stacks,-3.55,1.32,-2.25,2.6,0xffc972,.77);
+  const wheels=[[-2,2.4,1.64],[.88,1.64,1.05],[3.44,2.25,1.32]].map(([x,y,r])=>{
+    const hub=group(workshop,x,y,-3.46);
+    geom(hub,new T.TorusGeometry(r,.13,6,32),gold,0,0,0);
+    for(let i=0;i<12;i++){
+      const spoke=group(hub,0,0,0);spoke.rotation.z=i*Math.PI/6;
+      box(spoke,ochre,0,r+.13,0,.25,.28,.36);
+      if(i%2===0)box(spoke,gold,0,r/2,0,.12,r,.11);
+    }
+    cyl(hub,lit,0,0,0,.22,.22,.32).rotation.x=Math.PI/2;
+    return hub;
+  });
+  const starDial=group(observatory,0,1.92,-1.35);
+  cyl(observatory,royal,0,.38,-1.35,1.12,1.63,.76,16);
+  for(let j=0;j<3;j++)geom(starDial,new T.TorusGeometry(1.49-j*.18,.05,6,50),gold,0,0,0).rotation.set(j*.72,j*.87,0);
+  geom(starDial,new T.IcosahedronGeometry(.6,1),mint,0,0,0);
+  const constellation=group(observatory,0,2.5,-4.95);
+  for(let i=0;i<30;i++){
+    const x=Math.sin(i*76)*6.25,y=Math.cos(i*1.7)*1.78;
+    geom(constellation,new T.OctahedronGeometry(.096),lit,x,y,0);
+    glow(constellation,x,y,0,.94,0x8ceaff,.8);
+  }
   const altar=group(hall,0,.05,.06);
   cyl(altar,royal,0,.22,0,.55,.74,.43,10);
   cyl(altar,gold,0,.49,0,.64,.59,.11,10);
@@ -594,7 +650,7 @@ export function makeScene(root) {
     w.prop=prop;
   });
   const courtier=courier(0xdba357,1), visitor=courier(0x3c9998,1.14,true);
-  stand(courtier,roomX-2.18*hallScale.x,.04,-.22*hallScale.z,0);
+  stand(courtier,floorX(0)-2.18*hallScale.x,.04,-.22*hallScale.z,0);
   const avatar={x:0,z:2.05,dest:null}, captain=fleet.at(-1);
   const fishingKeeper=courier(0xa47845,.89), receiver=courier(0x6379ab,.91);
   function stand(h,x,y,z,heading,step=0) {
@@ -642,11 +698,14 @@ export function makeScene(root) {
     helm.target=null;helm.steer=helm.thrust=0;
     tracking=which==='follow';
     if(swim.active){
-      Object.assign(swim,{x:-2,z:6.1,h:0});
+      const {x,z}=diveSites[stopIndex]||diveSites.swim;
+      Object.assign(swim,{x,z,h:0,lift:0,depth:0});
       goal=[Math.PI,.33,swim.x,swim.z,.24];
     } else if(inside) {
+      floor=stopIndex??0;roomX=floorX(floor);
+      upper.forEach((room,i)=>{room.visible=i+1===floor;});
       avatar.x=0;avatar.z=2.05*hallScale.z;avatar.dest=null;
-      goal=[.02,.79,roomX,avatar.z,.54];pose=[...goal];camDirty=true;
+      goal=[.02,floor?.52:.79,roomX,floor?0:avatar.z,floor?.84:.54];pose=[...goal];camDirty=true;
     } else if(helm.active) {
       goal=[-.16,.50,captain.x,captain.z,.62];
     } else if(tracking) {
@@ -702,10 +761,10 @@ export function makeScene(root) {
     const distance=swim.active?T.MathUtils.clamp(zoom*15,2.9,swim.diving?6:10):
       (width/height>=1.35?19:Math.max(20,17/(width/height)))*zoom;
     const h=distance*Math.cos(pitch);
-    look.set(x,swim.active?(swim.diving?-3.74:0):aimY,z);
+    look.set(x,swim.active?-swim.depth:aimY,z);
     cameraDirection.set(Math.sin(yaw)*h,Math.sin(pitch)*distance,Math.cos(yaw)*h);
     camera.position.copy(look).add(cameraDirection);
-    if(swim.diving) camera.position.y=Math.min(-.35,camera.position.y);
+    if(swim.diving) camera.position.y=T.MathUtils.clamp(camera.position.y,1.15-bedDepth(camera.position.z),-.35);
     camera.lookAt(look);camera.updateMatrixWorld();
     camDirty=false;
     return true;
@@ -753,16 +812,26 @@ export function makeScene(root) {
     if(swim.active) {
       swimStep(swim,dt,pose[0],helm);
       goal[2]=swim.x;goal[3]=swim.z;
-      diver.position.set(swim.x,swim.diving?-3.65+.07*Math.sin(time*2):waveHeight(swim.x,swim.z,time,front.swell)+.065,swim.z);
+      const maxDepth=bedDepth(swim.z)-1.35;
+      swim.lift=T.MathUtils.clamp(swim.lift+(helm.vertical||0)*dt*3.8,0,maxDepth-1);
+      const depth=swim.diving?maxDepth-swim.lift:0;
+      if(depth!==swim.depth)camDirty=true;
+      swim.depth=depth;
+      diver.position.set(swim.x,swim.diving?-depth+.07*Math.sin(time*2):waveHeight(swim.x,swim.z,time,front.swell)+.065,swim.z);
       diver.rotation.y=swim.h;
       fins.forEach((fin,i)=>fin.rotation.x=Math.sin(time*7+i*Math.PI)*.55);
     }
     if(inside){
+      if(floor===2 && swim.towerStep>=2)wheels.forEach((wheel,i)=>wheel.rotation.z=time*(i===1?-.54:.54));
+      if(floor===3){
+        constellation.visible=swim.towerStep>=3;
+        starDial.rotation.y=time*.64;
+      }
       heart.visible=aura.visible=!!swim.lit;
       heart.rotation.y=time*1.6;
       altar.rotation.y=time*.6;
     }
-    if(inside){goal[2]=roomX+avatar.x*.82;goal[3]=avatar.z*.74;}
+    if(inside){goal[2]=roomX+avatar.x*(floor?.45:.82);goal[3]=floor?avatar.z*.28-1:avatar.z*.74;}
     const moving=updateCamera(immediate, position);
     if(swim.diving){
       reef.update(time,dt,swim,duskLevel,swim.mask);
@@ -886,10 +955,10 @@ export function makeScene(root) {
       const species=reef.identify(ray.ray);
       if(species)return {species};
     }
-    ground.constant=swim.diving?4.8:0;
+    ground.constant=swim.diving?swim.depth+1:0;
     if(!ray.ray.intersectPlane(ground,hit)) return false;
     if(swim.active){
-      swim.target=[T.MathUtils.clamp(hit.x,-8,1),T.MathUtils.clamp(hit.z,6,17)];
+      swim.target=swimPoint(hit.x,hit.z);
       return false;
     }
     if(inside) {avatar.dest=hallPoint(hit.x-roomX,hit.z);return false;}
@@ -910,7 +979,8 @@ export function makeScene(root) {
   }
   return { resize, project, render, dispose, view, orbit, pan, inspect, focus, fish,
     swim,dive(){
-      reef??=makeReef({geom,group,mat,cyl,glow});
+      reef??=makeReef({geom,box,group,mat,cyl,glow});
+      swim.lift=0;
       swim.diving=!swim.diving;
       (swim.diving?reef.scene:scene).add(diver);
       goal[1]=.33;goal[4]=swim.diving?.33:.24;pose=[...goal];camDirty=true;
