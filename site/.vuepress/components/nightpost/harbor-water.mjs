@@ -43,6 +43,7 @@ const fragment = `
   varying vec3 world;
   uniform sampler2D shore;
   varying float energy;
+  varying vec2 slope;
   uniform float time, night, cloud, mist;
   uniform vec2 wind;
   uniform vec3 horizon;
@@ -71,8 +72,7 @@ const fragment = `
     vec2 grad=k1*cos(dot(k1,q)-time*1.2)*.014+k2*cos(dot(k2,q)+time*1.55)*.013+k3*cos(dot(k3,q)-time*.77)*.012;
     grad*=.14+min(1.25,energy);
     vec3 eye=normalize(cameraPosition-world);
-    vec3 normal=normalize(cross(dFdx(world),dFdy(world)));
-    vec3 n=normalize(normal+vec3(grad.x,0.,grad.y));
+    vec3 n=normalize(vec3(grad.x-slope.x,1.,grad.y-slope.y));
     float fres=.02+.98*pow(1.-max(.0,dot(eye,n)),4.);
     vec2 bedPoint=p+grad*min(depth,4.)*.35;
     vec3 shallow=mix(vec3(.06,.63,.55),vec3(.035,.29,.32),night);
@@ -149,8 +149,9 @@ export function makeWater(coasts) {
   const material=new T.ShaderMaterial({
     uniforms:{shore:{value:field},time:{value:0},night:{value:.25},tap:{value:new T.Vector3(0,0,-20)},
       waves:{value:ocean.waves},wind:{value:ocean.wind}},
-    vertexShader:`varying vec3 world; uniform float time,swell;
+    vertexShader:`varying vec3 world; uniform float swell;
       varying float energy;
+      varying vec2 slope;
       uniform vec2 wind;
       uniform vec4 waves[${trains.length}];
       attribute vec3 coast;
@@ -159,14 +160,17 @@ export function makeWater(coasts) {
         float lee=1.-clamp(dot(coast.xy,wind),0.,.88);
         energy=swell*lee*(.72+.28*coast.z);
         float y=0.;
+        slope=vec2(0.);
         for(int i=0;i<${trains.length};i++){
           vec4 w=waves[i];
-          y+=w.w*sin(dot(w.xy,p)-w.z);
+          float phase=dot(w.xy,p)-w.z;
+          y+=w.w*sin(phase);
+          slope+=w.xy*w.w*cos(phase);
         }
+        slope*=coast.z*lee;
         world.y+=y*coast.z*lee;
         gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
       }`,
-    extensions:{derivatives:true},
     fragmentShader:fragment,
   });
   Object.assign(material.uniforms,{swell:{value:1},cloud:{value:0},mist:{value:0},horizon:{value:new T.Color()}});
