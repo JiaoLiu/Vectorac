@@ -175,11 +175,21 @@ function packStage(dealing = false) {
   </section>`;
 }
 
+const harborActivities = [
+  ['post', '邮差', 'M5 4.5h14a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3ZM3 6l8 6a1.7 1.7 0 0 0 2 0l8-6'],
+  ['fish', '钓鱼', 'M2 6.5 7 10Q15 1 22 12 15 23 7 14l-5 3.5 1.5-5.5L2 6.5ZM15 7q-4 5 0 10M18 11h.2'],
+  ['swim', '潜水', 'M5 8h10a3 3 0 0 1 3 3v3a3 3 0 0 1-3 3h-1l-4-3-4 3H5a3 3 0 0 1-3-3v-3a3 3 0 0 1 3-3ZM21 3v13a5 5 0 0 1-5 5h-5v-2M5 12l1-1'],
+];
+
 function jobPage() {
   const job = jobs[state.deliveries % jobs.length];
   return `<section class="jobs" aria-label="山海夜港">
     ${harborMarkup()}
-    <div class="harbor-tools" aria-label="岛上活动"><button data-harbor-mode="post" aria-expanded="false">✉ 邮差</button><button data-harbor-mode="fish" aria-expanded="false">⚓ 钓鱼</button><button data-harbor-mode="swim" aria-expanded="false" hidden>潜水</button></div>
+    <div class="harbor-tools" role="group" aria-label="岛上活动">
+      ${harborActivities.map(([mode, label, path]) => `<button data-harbor-mode="${mode}" aria-expanded="false"${mode === 'swim' ? ' hidden' : ''}>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="${path}"/></svg>${label}
+      </button>`).join('')}
+    </div>
     <aside class="letter" hidden aria-label="邮差的信袋"><button data-harbor-mode="roam" class="letter-close" aria-label="收起信袋">×</button>
       <p class="eyebrow">夜邮信袋 · ${state.deliveries} 封已送达</p><h2>${job.letter}</h2><p class="job-clue">${job.clue}</p>
       <p class="job-note" role="status">${wrong || '点路面走动，点地名找收件人。'}</p>

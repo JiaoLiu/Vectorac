@@ -318,6 +318,14 @@ body[data-nightpost-view=jobs] {overscroll-behavior:none;}
   min-height: 44px; padding: 4px 12px; font-size: 13px; font-weight: 700; border: 1px solid #dbc49b70;
   border-radius: 8px; background: #f7ebd3; color: #223c3c; box-shadow: 0 3px 12px #142e404d;
 }
+.harbor-tools button:not([hidden]) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  width: 72px; height: 44px; padding: 0; line-height: 1; white-space: nowrap;
+}
+.harbor-tools svg {
+  width: 18px; height: 18px; flex: none; pointer-events: none;
+  fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
 .harbor-tools button[aria-expanded=true] { background: #b85541; color: #fff1dc; }
 .harbor-tools[hidden] {display:none;}
 .jobs .letter {
@@ -386,7 +394,9 @@ body[data-nightpost-view=jobs] {overscroll-behavior:none;}
   .jobs .harbor-camera {width:calc(100% - 24px);}
   .jobs .harbor-camera button {min-width:0;padding-inline:2px;flex:1;white-space:nowrap;}
   .jobs .harbor-camera [data-sky-toggle],.jobs .harbor-camera [data-camera=sun] {flex:0 0 auto;padding-inline:4px;font-size:11px;}
-  .jobs .harbor-tools button {padding-inline:6px;}
+}
+@media (max-width: 620px) {
+  .harbor-tools button:not([hidden]) {width:64px;}
 }
 @media(orientation:landscape) and (max-height:465px) {
   .harbor[data-activity=swim] .voyage-panel {width:213px;gap:3px;padding:5px;}

@@ -30,6 +30,12 @@ try {
   await waitFor('document.querySelector(".voyage-panel").dataset.depth==="reef"');
   for(const [w,h] of [[320,740],[390,844],[568,320],[844,390]]){
     await viewport(w,h);
+    const tools=await evaluate(`[...document.querySelectorAll('.harbor-tools button')].map(button=>{
+      const box=button.getBoundingClientRect(),icon=button.querySelector('svg').getBoundingClientRect();
+      return [box.width,box.height,icon.width,icon.height,
+        document.elementFromPoint(icon.x+icon.width/2,icon.y+icon.height/2)===button];
+    })`);
+    assert.deepEqual(tools,Array(3).fill([w<=620?64:72,44,18,18,true]),'activity buttons at '+w+'x'+h);
     assert.ok(await evaluate(`[...document.querySelectorAll('.voyage-panel button,.harbor-camera button,.depth-pad button')].every(b=>{
       const r=b.getBoundingClientRect();
       return !r.width || (r.top>=0 && r.right<=innerWidth && r.bottom<=innerHeight &&
