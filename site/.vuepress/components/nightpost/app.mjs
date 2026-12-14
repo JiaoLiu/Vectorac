@@ -57,7 +57,6 @@ const musicButton = document.querySelector('#music');
 const islandMenu = document.querySelector('#island-menu');
 const header = document.querySelector('#post-office');
 const screenButton = document.querySelector('#island-fullscreen');
-const screenHelp = document.querySelector('#island-screen-help');
 const landscape = matchMedia('(orientation: landscape) and (max-height: 510px)');
 const standalone = matchMedia('(display-mode: standalone)');
 const screenRoot = document.documentElement;
@@ -65,17 +64,67 @@ const fullscreen = () => (document.fullscreenElement || document.webkitFullscree
 const requestScreen = screenRoot.requestFullscreen || screenRoot.webkitRequestFullscreen;
 const exitScreen = document.exitFullscreen || document.webkitExitFullscreen;
 const supportsScreen = requestScreen && exitScreen && (document.fullscreenEnabled ?? document.webkitFullscreenEnabled ?? true);
+const touchDevice = navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches;
+let immersive = false, pendingScreen = false, switchingScreen = false;
 
 function toggleMenu(open) {
   islandMenu.setAttribute('aria-expanded', String(open));
-  screenHelp.hidden = true;
+}
+async function setFullscreen(on) {
+  if (switchingScreen || on === fullscreen()) return;
+  pendingScreen = false;
+  switchingScreen = true;
+  try {
+    if (on) await requestScreen.call(screenRoot, { navigationUI: 'hide' });
+    else await exitScreen.call(document);
+  } catch { /* Keep the immersive viewport if the browser denies fullscreen. */ }
+  finally { switchingScreen = false; }
+}
+
+// As in the battle table, the document can scroll behind the fixed game on iOS.
+// Keep camera gestures on the canvas, and track Safari's actual visible height.
+let viewportFrame, settle;
+function fitViewport() {
+  if (!screenRoot.hasAttribute('data-island-scroll')) return;
+  cancelAnimationFrame(viewportFrame);
+  viewportFrame = requestAnimationFrame(() => {
+    const vv = window.visualViewport;
+    const height = vv?.height && vv.scale === 1 ? vv.height : innerHeight;
+    screenRoot.style.setProperty('--island-height', height + 'px');
+  });
+}
+function syncScroll(enabled) {
+  if (screenRoot.hasAttribute('data-island-scroll') === enabled) return;
+  screenRoot.toggleAttribute('data-island-scroll', enabled);
+  clearTimeout(settle);
+  cancelAnimationFrame(viewportFrame);
+  if (enabled) {
+    fitViewport();
+    settle = setTimeout(() => {
+      if (!scrollY) window.scrollTo(0, 1);
+      fitViewport();
+    }, 240);
+  } else {
+    screenRoot.style.removeProperty('--island-height');
+    window.scrollTo(0, 0);
+  }
 }
 function syncScreen() {
   toggleMenu(false);
   const active = fullscreen();
-  document.body.toggleAttribute('data-island-compact', view === 'jobs' && (landscape.matches || active));
-  screenButton.hidden = !active && (standalone.matches || navigator.standalone || (!supportsScreen && !/iPhone|iPod/.test(navigator.userAgent)));
-  screenButton.textContent = active ? '退出全屏' : supportsScreen ? '进入全屏' : '如何隐藏 Safari 工具栏？';
+  const inApp = standalone.matches || navigator.standalone;
+  const next = view === 'jobs' && landscape.matches;
+  if (next !== immersive) {
+    immersive = next;
+    pendingScreen = next && touchDevice && supportsScreen && !inApp && !active;
+  }
+  if (active || inApp) pendingScreen = false;
+  document.body.toggleAttribute('data-island-compact', next);
+  syncScroll(next && !active && !inApp && /iPhone|iPod/.test(navigator.userAgent));
+  screenButton.hidden = !active && (inApp || !supportsScreen);
+  screenButton.textContent = active ? '退出全屏' : '进入全屏';
+  if (!next && active) setFullscreen(false);
+  else if (pendingScreen && navigator.userActivation?.isActive) setFullscreen(true);
 }
 islandMenu.addEventListener('click', () => toggleMenu(islandMenu.getAttribute('aria-expanded') !== 'true'));
 document.addEventListener('pointerdown', event => {
@@ -89,19 +138,19 @@ document.addEventListener('keydown', event => {
     islandMenu.focus();
   }
 });
-screenButton.addEventListener('click', async () => {
-  if (!supportsScreen && !fullscreen()) {
-    screenHelp.hidden = !screenHelp.hidden;
-    return;
-  }
-  try {
-    if (fullscreen()) await exitScreen.call(document);
-    else await requestScreen.call(screenRoot, { navigationUI: 'hide' });
-  } catch {
-    screenHelp.textContent = '浏览器未允许切换全屏，仍可收起菜单继续游玩。';
-    screenHelp.hidden = false;
-  }
-});
+screenButton.addEventListener('click', () => setFullscreen(!fullscreen()));
+// A direct link or rotation may have no transient activation. Use the first
+// real game gesture without cancelling its original action.
+function enterOnPlay(event) {
+  if (!pendingScreen || !event.isTrusted || !main.contains(event.target)) return;
+  if (event.type === 'pointerdown' && event.pointerType !== 'mouse') return;
+  setFullscreen(true);
+}
+for (const type of ['pointerdown', 'pointerup', 'click']) document.addEventListener(type, enterOnPlay, true);
+window.addEventListener('resize', fitViewport);
+window.visualViewport?.addEventListener('resize', fitViewport);
+window.visualViewport?.addEventListener('scroll', fitViewport);
+window.addEventListener('pageshow', () => { syncScreen(); fitViewport(); });
 landscape.addEventListener('change', syncScreen);
 standalone.addEventListener('change', syncScreen);
 document.addEventListener('fullscreenchange', syncScreen);
@@ -425,7 +474,6 @@ async function sendLetter(destination) {
 function announce(message) { live.textContent = ''; requestAnimationFrame(() => { live.textContent = message; }); }
 function switchView(next, scrollToPack = false) {
   if (busy) return;
-  if (next !== 'jobs' && fullscreen()) exitScreen.call(document)?.catch(() => {});
   if(next==='jobs') history.replaceState(null,'',location.pathname+location.search+'#island');
   else if(location.hash==='#island' || (next !== 'album' && location.hash === '#people'))
     history.replaceState(null, '', location.pathname + location.search);

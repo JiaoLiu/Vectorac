@@ -140,6 +140,25 @@ try {
   const goTo=async id=>{await tap('[data-atlas-toggle]');await tap('[data-route="'+id+'"]');};
   await goTo('sail');
   await waitFor('!!document.querySelector(".voyage-panel").dataset.position');
+  if (await evaluate('document.fullscreenEnabled')) {
+    await waitFor('document.fullscreenElement === document.documentElement');
+    await tap('#island-menu');
+    await tap('#island-fullscreen');
+    await waitFor('!document.fullscreenElement');
+    await tap('[data-atlas-toggle]');
+    await tap('[data-atlas-toggle]');
+    assert.equal(await evaluate('!!document.fullscreenElement'), false, 'manual exit lasts until next landscape session');
+    await viewport(390,844);
+    await waitFor('!document.body.hasAttribute("data-island-compact")');
+    await viewport(844,390);
+    await waitFor('document.body.hasAttribute("data-island-compact")');
+    await tap('[data-atlas-toggle]');
+    await waitFor('!!document.fullscreenElement');
+    await tap('[data-atlas-toggle]');
+    await viewport(390,844);
+    await waitFor('!document.fullscreenElement');
+    await viewport(844,390);
+  }
   for(const [width,height] of [[844,390],[667,375],[568,320]]) {
     await viewport(width,height);
     const layout=await evaluate(`(()=>{const panel=document.querySelector('.voyage-panel'),pr=panel.getBoundingClientRect();

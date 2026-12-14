@@ -771,7 +771,17 @@ dialog.showcase {
   .inspect-content { grid-template-columns: min(42dvh,45%) 1fr; padding-top: 12px; }
 }
 /* Keep landscape play edge-to-edge. Only controls, not the ocean, avoid the notch. */
-#island-menu, #island-fullscreen, #island-screen-help { display: none; }
+#island-menu, #island-fullscreen { display: none; }
+html[data-island-scroll] { overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
+html[data-island-scroll]::-webkit-scrollbar { display: none; }
+html[data-island-scroll] body[data-nightpost-view=jobs] {
+  overflow: visible; overscroll-behavior-y: auto; min-height: calc(100lvh + 120px);
+}
+[data-island-scroll] .jobs { height: var(--island-height, 100dvh); }
+/* Leave native vertical scrolling between the HUD buttons, not over the stick or camera controls. */
+[data-island-scroll] .jobs .harbor::before {
+  content: ""; position: absolute; inset: 0 0 auto; height: 52px; z-index: 2; touch-action: pan-y;
+}
 body[data-island-compact] {
   --island-top: max(8px, env(safe-area-inset-top));
   --island-right: max(12px, env(safe-area-inset-right));
@@ -799,7 +809,6 @@ body[data-island-compact] > #post-office {
 [data-island-compact] #island-fullscreen:not([hidden]) {
   display: block; min-height: 44px; color: #21383a; background: #f7ebd3; border: none; border-radius: 7px; font-size: 14px;
 }
-[data-island-compact] #island-screen-help:not([hidden]) { display: block; font-size: 13px; }
 [data-island-compact] .harbor-tools, [data-island-compact] .harbor-atlas { top: var(--island-top); }
 [data-island-compact] .harbor-atlas { right: calc(var(--island-right) + 50px); }
 [data-island-compact] #island-routes {
