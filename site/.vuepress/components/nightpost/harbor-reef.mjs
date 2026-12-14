@@ -19,7 +19,8 @@ export function makeWaterline(renderer){
         float d=mix(-.16,1.16,progress)-v.y+wave;
         float edge=exp(-abs(d)*42.);
         vec3 c=texture2D(reef,v+vec2(wave*.36,.014)*edge).rgb;
-        gl_FragColor=vec4(c+vec3(.26,.54,.56)*edge,smoothstep(-.11,.08,d));
+        float through=smoothstep(.05,.48,progress)*(1.-smoothstep(.17,.38,length((v-.5)*vec2(1.15,1.))));
+        gl_FragColor=vec4(c+vec3(.26,.54,.56)*edge,max(through,smoothstep(-.11,.08,d)));
       }`,
   });
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),material);

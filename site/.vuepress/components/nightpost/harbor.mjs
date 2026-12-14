@@ -671,6 +671,7 @@ export function makeScene(root) {
     box(diver,suit,side*.25,.03,.12,.11,.12,.4).rotation.y=side*.53;
     return box(diver,mint,side*.13,0,-.51,.17,.06,.42);
   });
+  const waterlineDepth=.58;
   let reef,waterline,weather=-1,seaLevel=-1,direction=-1,swell=0;
   const drops=[];
   for(let i=0;i<960;i++){
@@ -767,7 +768,7 @@ export function makeScene(root) {
     cameraDirection.set(Math.sin(yaw)*h,Math.sin(pitch)*distance,Math.cos(yaw)*h);
     camera.position.copy(look).add(cameraDirection);
     if(swim.active){
-      const immersion=T.MathUtils.smoothstep(swim.depth,0,1.25);
+      const immersion=T.MathUtils.smoothstep(swim.depth,0,waterlineDepth);
       // Keep the chase camera in front of the pier while it crosses the surface.
       if(camera.position.z<4.2 && z>4.2){
         const clearance=(z-4.2)/(z-camera.position.z);
@@ -855,7 +856,7 @@ export function makeScene(root) {
     if(swim.diving){
       reef??=makeReef({geom,box,group,mat,cyl,glow});
       reef.update(time,dt,swim,duskLevel,swim.mask);
-      if(swim.depth>=1.25){
+      if(swim.depth>=waterlineDepth){
         if(diver.parent!==reef.scene)reef.scene.add(diver);
         renderer.render(reef.scene,camera);
         return moving;
@@ -964,7 +965,7 @@ export function makeScene(root) {
       camera.position.y=y;camera.lookAt(look);
       waterline??=makeWaterline(renderer);
       reef.scene.add(diver);
-      waterline.draw(reef.scene,camera,swim.depth/1.25,time);
+      waterline.draw(reef.scene,camera,swim.depth/waterlineDepth,time);
     }else renderer.render(scene,camera);
     return moving;
   }
