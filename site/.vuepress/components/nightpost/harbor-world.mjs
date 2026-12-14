@@ -117,6 +117,7 @@ export function depthStep(s,dt,vertical=0){
   const initial=direction*s.velocity>0?Math.abs(s.velocity):.55;
   const rate=Math.min(speed,initial+dt*6);
   s.depth=limit(previous-direction*rate*Math.min(dt,.1),0,bottom);
+  if(direction>0 && s.depth<.05)s.depth=0;
   s.velocity=direction && s.depth!==previous?direction*rate:0;
   if((s.depth===0 && direction>0) || (s.depth===bottom && direction<0 && !s.target))s.cruise=0;
   s.diving=s.depth>0;

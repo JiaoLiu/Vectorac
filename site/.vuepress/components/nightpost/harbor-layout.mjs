@@ -182,7 +182,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     voyage.dataset.position=s.x.toFixed(1)+' / '+s.z.toFixed(1);
     const depth=s.diving?'reef':'surface';
     depthPad.hidden=false;
-    const reading=s.depth.toFixed(1)+' m';
+    const reading=(s.diving?Math.max(.1,s.depth):0).toFixed(1)+' m';
     if(meter.textContent!==reading)meter.textContent=reading;
     if(voyage.dataset.depth!==depth)voyage.dataset.depth=depth;
     const count=reefFish.filter(id=>s.seen[id]).length;

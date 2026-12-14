@@ -768,6 +768,12 @@ export function makeScene(root) {
     camera.position.copy(look).add(cameraDirection);
     if(swim.active){
       const immersion=T.MathUtils.smoothstep(swim.depth,0,1.25);
+      // Keep the chase camera in front of the pier while it crosses the surface.
+      if(camera.position.z<4.2 && z>4.2){
+        const clearance=(z-4.2)/(z-camera.position.z);
+        const pull=(1-clearance)*(1-T.MathUtils.smoothstep(swim.depth,1.25,3.1));
+        camera.position.lerp(look,pull);
+      }
       const above=Math.max(.45,Math.sin(pitch)*distance);
       const below=T.MathUtils.clamp(camera.position.y,1.15-bedDepth(camera.position.z),-.32);
       camera.position.y=T.MathUtils.lerp(above,below,immersion);
@@ -950,12 +956,16 @@ export function makeScene(root) {
       motes[i].position.set(Math.sin(i*2.39+time*.12)*(2.1+i*.26),1.28+(i%7)*.38+Math.sin(i+time*.7)*.15,-5.7+i%5*1.47);
       motes[i].material.opacity=duskLevel*(.24+.21*Math.sin(i+time*.58));
     }
-    renderer.render(scene,camera);
     if(swim.diving){
+      // The air pass must never see the underside of land or a back-facing sea.
+      const y=camera.position.y;
+      camera.position.y=Math.max(.36,y);camera.lookAt(look);
+      renderer.render(scene,camera);
+      camera.position.y=y;camera.lookAt(look);
       waterline??=makeWaterline(renderer);
       reef.scene.add(diver);
       waterline.draw(reef.scene,camera,swim.depth/1.25,time);
-    }
+    }else renderer.render(scene,camera);
     return moving;
   }
   function dispose() {
