@@ -11,6 +11,7 @@ const assetNames = new Set(['cover', 'cover-mobile', 'nightpost-back', 'nightpos
 const assets = {};
 await mkdir(resolve(output, 'art'), { recursive: true });
 await copyFile(resolve(source, 'XIAODAO-LICENSE.txt'), resolve(output, 'XIAODAO-LICENSE.txt'));
+await copyFile(resolve(source, 'island.webmanifest'), resolve(output, 'island.webmanifest'));
 for (const key of assetNames) {
   const file = resolve(source, 'art', key + '.webp');
   assets[key] = createHash('sha256').update(await readFile(file)).digest('hex').slice(0, 12);

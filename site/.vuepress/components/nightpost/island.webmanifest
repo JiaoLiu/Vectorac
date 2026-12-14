@@ -1,0 +1,10 @@
+{
+  "name": "夜航邮局 · 山海夜邮",
+  "short_name": "夜航邮局",
+  "start_url": "./#island",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#123452",
+  "theme_color": "#101919",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

@@ -770,6 +770,59 @@ dialog.showcase {
   .slot, .slot:nth-child(4) { grid-column: auto; }
   .inspect-content { grid-template-columns: min(42dvh,45%) 1fr; padding-top: 12px; }
 }
+/* Keep landscape play edge-to-edge. Only controls, not the ocean, avoid the notch. */
+#island-menu, #island-fullscreen, #island-screen-help { display: none; }
+body[data-island-compact] {
+  --island-top: max(8px, env(safe-area-inset-top));
+  --island-right: max(12px, env(safe-area-inset-right));
+  --island-left: max(12px, env(safe-area-inset-left));
+}
+[data-island-compact] #island-menu {
+  display: grid; place-items: center; position: fixed; z-index: 25;
+  right: var(--island-right); top: var(--island-top); width: 44px; height: 44px;
+  background: #102f36ed; color: #ffdda8; border: 1px solid #e6c18585; border-radius: 8px;
+}
+#island-menu svg { width: 22px; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+[data-island-compact] #island-menu[aria-expanded=true] { background: #b85541; color: #fff1dc; }
+[data-island-compact] #island-menu[aria-expanded=false] + #post-office { display: none; }
+body[data-island-compact] > #post-office {
+  inset: calc(var(--island-top) + 50px) var(--island-right) auto auto; grid-template-columns: 1fr;
+  width: min(284px,calc(100vw - var(--island-left) - var(--island-right)));
+  max-height: calc(100dvh - var(--island-top) - 58px - env(safe-area-inset-bottom));
+  overflow: auto; overscroll-behavior: contain; pointer-events: auto; padding: 12px; gap: 7px;
+  background: #102f36fa; border: 1px solid #e6c18585; border-radius: 12px; box-shadow: 0 8px 26px #102b5660;
+}
+[data-island-compact] #post-office nav { grid-area: auto; gap: 4px; }
+[data-island-compact] #post-office nav button { flex: 1; padding: 0 4px; }
+[data-island-compact] #post-office .tools { justify-content: space-between; }
+[data-island-compact] #post-office .brand { min-height: 44px; }
+[data-island-compact] #island-fullscreen:not([hidden]) {
+  display: block; min-height: 44px; color: #21383a; background: #f7ebd3; border: none; border-radius: 7px; font-size: 14px;
+}
+[data-island-compact] #island-screen-help:not([hidden]) { display: block; font-size: 13px; }
+[data-island-compact] .harbor-tools, [data-island-compact] .harbor-atlas { top: var(--island-top); }
+[data-island-compact] .harbor-atlas { right: calc(var(--island-right) + 50px); }
+[data-island-compact] #island-routes {
+  right: -50px; max-width: calc(100vw - var(--island-left) - var(--island-right));
+  max-height: calc(100dvh - var(--island-top) - 58px - env(safe-area-inset-bottom));
+}
+[data-island-compact] .jobs .letter { top: calc(var(--island-top) + 50px); }
+[data-island-compact] .jobs .harbor:is([data-activity=swim],[data-activity=sail]) {
+  --info-top: var(--island-top);
+}
+[data-island-compact] .harbor:is([data-activity=swim],[data-activity=sail]) .voyage-info {
+  left: calc(50% + 43px + (var(--island-left) - var(--island-right)) / 2);
+  max-width: calc(100vw - var(--island-left) - var(--island-right) - 372px);
+}
+@media (max-width: 650px) {
+  [data-island-compact] .harbor:is([data-activity=swim],[data-activity=sail]) .voyage-info {
+    left: 50%; top: calc(var(--island-top) + 48px); max-width: 64vw;
+  }
+}
+@media (max-width: 430px) {
+  [data-island-compact] .harbor-tools button:not([hidden]) { width: 58px; gap: 3px; }
+  [data-island-compact] .harbor-atlas [data-atlas-toggle] { padding-inline: 5px; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
 }

@@ -133,6 +133,10 @@ try {
   await viewport(844, 390);
   await waitFor('document.querySelector(".harbor canvas").width > 820');
   assert.ok(await fullIsland());
+  await waitFor('getComputedStyle(document.querySelector(".top")).display==="none"');
+  await tap('#island-menu');
+  assert.ok(await evaluate('document.querySelector("#island-menu").getAttribute("aria-expanded")==="true" && document.querySelector(".brand").offsetWidth>0'));
+  await tap('#island-menu');
   const goTo=async id=>{await tap('[data-atlas-toggle]');await tap('[data-route="'+id+'"]');};
   await goTo('sail');
   await waitFor('!!document.querySelector(".voyage-panel").dataset.position');
@@ -174,6 +178,7 @@ try {
   assert.equal(await evaluate('document.querySelector(".harbor").dataset.camera'),'pier');
   await tap('[data-camera="home"]');
   await viewport(440, 956);
+  await waitFor('document.querySelector(".brand").offsetWidth>0 && !document.querySelector("#island-menu").offsetWidth');
   await waitFor('!!document.querySelector("[data-sight]:not([hidden])")');
   await tap('[data-sight]:not([hidden])');
   assert.match(await evaluate('document.querySelector(".harbor-discovery").textContent'), /1\/3/);
@@ -342,6 +347,7 @@ try {
   await tap('[data-earn-stamps]');
   assert.ok(await evaluate('!document.querySelector(".letter").hidden'));
   assert.equal((await stored()).pending.flipped.length,5);
+  await tap('#island-menu');
   await tap('nav [data-view="desk"]');
   await tapAction('finish');
   assert.ok(await evaluate('!!document.querySelector(".ready-desk") && !document.querySelector(".hero, .album")'));

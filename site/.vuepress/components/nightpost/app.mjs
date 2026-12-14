@@ -54,6 +54,58 @@ const ALBUM_PAGE_SIZE = 24;
 let harbor, delivery, rewardFx;
 const soundButton = document.querySelector('#sound');
 const musicButton = document.querySelector('#music');
+const islandMenu = document.querySelector('#island-menu');
+const header = document.querySelector('#post-office');
+const screenButton = document.querySelector('#island-fullscreen');
+const screenHelp = document.querySelector('#island-screen-help');
+const landscape = matchMedia('(orientation: landscape) and (max-height: 510px)');
+const standalone = matchMedia('(display-mode: standalone)');
+const screenRoot = document.documentElement;
+const fullscreen = () => (document.fullscreenElement || document.webkitFullscreenElement) === screenRoot;
+const requestScreen = screenRoot.requestFullscreen || screenRoot.webkitRequestFullscreen;
+const exitScreen = document.exitFullscreen || document.webkitExitFullscreen;
+const supportsScreen = requestScreen && exitScreen && (document.fullscreenEnabled ?? document.webkitFullscreenEnabled ?? true);
+
+function toggleMenu(open) {
+  islandMenu.setAttribute('aria-expanded', String(open));
+  screenHelp.hidden = true;
+}
+function syncScreen() {
+  toggleMenu(false);
+  const active = fullscreen();
+  document.body.toggleAttribute('data-island-compact', view === 'jobs' && (landscape.matches || active));
+  screenButton.hidden = !active && (standalone.matches || navigator.standalone || (!supportsScreen && !/iPhone|iPod/.test(navigator.userAgent)));
+  screenButton.textContent = active ? '退出全屏' : supportsScreen ? '进入全屏' : '如何隐藏 Safari 工具栏？';
+}
+islandMenu.addEventListener('click', () => toggleMenu(islandMenu.getAttribute('aria-expanded') !== 'true'));
+document.addEventListener('pointerdown', event => {
+  if (islandMenu.getAttribute('aria-expanded') === 'true' &&
+      !header.contains(event.target) && !islandMenu.contains(event.target)) toggleMenu(false);
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && islandMenu.getAttribute('aria-expanded') === 'true') {
+    event.stopImmediatePropagation();
+    toggleMenu(false);
+    islandMenu.focus();
+  }
+});
+screenButton.addEventListener('click', async () => {
+  if (!supportsScreen && !fullscreen()) {
+    screenHelp.hidden = !screenHelp.hidden;
+    return;
+  }
+  try {
+    if (fullscreen()) await exitScreen.call(document);
+    else await requestScreen.call(screenRoot, { navigationUI: 'hide' });
+  } catch {
+    screenHelp.textContent = '浏览器未允许切换全屏，仍可收起菜单继续游玩。';
+    screenHelp.hidden = false;
+  }
+});
+landscape.addEventListener('change', syncScreen);
+standalone.addEventListener('change', syncScreen);
+document.addEventListener('fullscreenchange', syncScreen);
+document.addEventListener('webkitfullscreenchange', syncScreen);
 function setAudioButton(button, label, on) {
   button.textContent = label + (on ? ' 开' : ' 关');
   button.setAttribute('aria-pressed', on);
@@ -231,6 +283,7 @@ function render() {
   harbor?.dispose();
   harbor = null;
   document.body.dataset.nightpostView = view;
+  syncScreen();
   main.innerHTML = view === 'desk' ? desk() : view === 'jobs' ? jobPage() : album();
   sync();
   const island = main.querySelector('.harbor');
@@ -302,7 +355,7 @@ function animateReward(source, amount) {
   const wallet = document.querySelector('.wallet');
   const target = wallet;
   const from = source.getBoundingClientRect(), to = target.getBoundingClientRect();
-  if (!withinViewport(from) || !withinViewport(to)) return;
+  if (!to.width || !withinViewport(from) || !withinViewport(to)) return;
   const x = from.x + from.width / 2, y = from.y + from.height / 2;
   const dx = to.x + to.width / 2 - x, dy = to.y + to.height / 2 - y;
   const token = document.createElement('span');
@@ -372,6 +425,7 @@ async function sendLetter(destination) {
 function announce(message) { live.textContent = ''; requestAnimationFrame(() => { live.textContent = message; }); }
 function switchView(next, scrollToPack = false) {
   if (busy) return;
+  if (next !== 'jobs' && fullscreen()) exitScreen.call(document)?.catch(() => {});
   if(next==='jobs') history.replaceState(null,'',location.pathname+location.search+'#island');
   else if(location.hash==='#island' || (next !== 'album' && location.hash === '#people'))
     history.replaceState(null, '', location.pathname + location.search);
