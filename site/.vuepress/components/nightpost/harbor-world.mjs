@@ -105,6 +105,22 @@ export const diveSites={
   ruins:{x:3,z:31,name:'深海遗迹'},
 };
 export const bedDepth=z=>5+limit(z-13,0,23)*.76;
+export const diveLimit=z=>bedDepth(z)-1.35;
+// Depth is measured from the surface, not from the sloping seabed.
+// Manual vertical input takes priority over cruise and stops on release.
+export function depthStep(s,dt,vertical=0){
+  const bottom=diveLimit(s.z);
+  if(vertical)s.cruise=0;
+  const direction=vertical || s.cruise || 0; // positive = toward daylight
+  const speed=direction>0?3.8:3.2;
+  const previous=s.depth;
+  const initial=direction*s.velocity>0?Math.abs(s.velocity):.55;
+  const rate=Math.min(speed,initial+dt*6);
+  s.depth=limit(previous-direction*rate*Math.min(dt,.1),0,bottom);
+  s.velocity=direction && s.depth!==previous?direction*rate:0;
+  if((s.depth===0 && direction>0) || (s.depth===bottom && direction<0 && !s.target))s.cruise=0;
+  s.diving=s.depth>0;
+}
 export const gates=[{x:-6,z:23},{x:3,z:36}];
 export function passGate(state,s) {
   if(!s.diving)return null;
@@ -120,9 +136,12 @@ export function swimPoint(x,z){
 export const relics=[
   {x:-2,z:9,name:'潮音贝'}, {x:-6,z:13,name:'月光珠'}, {x:.4,z:15,name:'沉船罗盘'},
 ];
+export function nearRelic(item,s){
+  return item && s.diving && Math.hypot(item.x-s.x,item.z-s.z)<1.45 && Math.abs(diveLimit(item.z)-s.depth)<=1;
+}
 export function collectRelic(state,index,swimmer) {
-  const item=relics[index], mask=state.reefMarks&7;
-  if(!item || !swimmer.diving || mask&(1<<index) || !(Math.hypot(item.x-swimmer.x,item.z-swimmer.z)<1.45) || swimmer.lift>1)return null;
+  const mask=state.reefMarks&7;
+  if(mask&(1<<index) || !nearRelic(relics[index],swimmer))return null;
   return {...state,reefMarks:mask|(1<<index)};
 }
 function screenMotion(steer,thrust,yaw){

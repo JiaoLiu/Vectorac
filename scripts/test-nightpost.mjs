@@ -7,7 +7,7 @@ import { FINALE_ODDS, collectPack, deliver, finaleBand, initialState, isCollecte
 import { FISH_TENSION_WARNING, SHOAL_BONUS, castLine, fisheries, fishSpecies, hookFish, stepFishing } from '../site/.vuepress/components/nightpost/harbor-activities.mjs';
 import { advanceClock,courtAction,courtStations,createFleet,dolphinTrack,dolphinWaters,fortGround,hallPoint,localHour,mainGround,navigable,northRoad,onGround,orchardRoad,skyAt,stepFleet } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
 import { climates,collectRelic,observeFish,reefFish,relics,setHour,swimStep,weatherAt } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
-import { bedDepth,diveSites,gates,passGate,swimPoint } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
+import { bedDepth,depthStep,diveLimit,diveSites,gates,passGate,swimPoint } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
 import { makeWater,waveField } from '../site/.vuepress/components/nightpost/harbor-water.mjs';
 
 test('sea calms completely on foggy and windless days, even after a storm',()=>{
@@ -119,16 +119,44 @@ test('weather changes over 24 local hours, manual time resets even during fast f
   assert.equal(clock.worldHour,.5);assert.equal(clock.skipHours,0);
 });
 
+test('hold to dive from the surface, hover over a drop-off and swim back to daylight',()=>{
+  const s={z:9,depth:0};
+  for(let i=0;i<10;i++)depthStep(s,.05,-1);
+  assert.ok(s.diving && s.depth>0 && s.depth<1.6);
+  const suspended=s.depth;
+  for(s.z=9;s.z<=37;s.z++)depthStep(s,.05);
+  assert.equal(s.depth,suspended);
+  assert.equal(collectRelic(initialState(),0,{...s,x:-2,z:9}),null);
+  for(let i=0;i<240;i++)depthStep(s,.05,1);
+  assert.equal(s.depth,0);assert.equal(s.diving,false);
+});
+
+test('deep descent is gradual, can reverse manually and stops at the bed',()=>{
+  const s={z:36,depth:0,cruise:-1};
+  for(let i=0;i<60;i++)depthStep(s,.05);
+  const midway=s.depth;
+  assert.ok(midway>5 && midway<10);
+  depthStep(s,.05,1);
+  assert.ok(s.depth<midway);assert.equal(s.cruise,0);
+  s.cruise=-1;
+  for(let i=0;i<150;i++)depthStep(s,.05);
+  assert.equal(s.depth,diveLimit(s.z));assert.equal(s.cruise,0);
+  s.z=9;depthStep(s,.05);assert.equal(s.depth,diveLimit(9));
+});
+
 test('swim relative to camera, dive to collect nearby relics, restore and light altar once',()=>{
-  const s={x:-2,z:6,diving:false};
+  const s={x:-2,z:6,diving:false,depth:0};
   let state=initialState();
   swimStep(s,.1,Math.PI,{thrust:1,steer:0});assert.ok(s.z>6);
   assert.equal(collectRelic(state,0,{...s,z:9}),null);
   s.diving=true;assert.equal(collectRelic(state,0,s),null);
   for(const [i,{x,z}] of relics.entries()){
     assert.equal(courtAction(state,3).state,undefined);
-    s.target=[x,z];
-    for(let j=0;j<140;j++)swimStep(s,.05,0,{steer:0,thrust:0});
+    s.target=[x,z];s.cruise=-1;
+    for(let j=0;j<140;j++){
+      swimStep(s,.05,0,{steer:0,thrust:0});
+      depthStep(s,.05);
+    }
     state=loadState(JSON.stringify(collectRelic(state,i,s)));
     assert.equal(collectRelic(state,i,s),null);
   }

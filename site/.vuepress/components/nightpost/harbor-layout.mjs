@@ -1,5 +1,5 @@
 import { FISH_TENSION_WARNING, SHOAL_BONUS, castLine, fisheries, fishSpecies, hookFish, requiresRelease, stepFishing } from './harbor-activities.mjs';
-import { climates, courtStations, floorNames, fortGround, mainGround, northRoad, onGround, orchardRoad, reefFish, relics } from './harbor-world.mjs';
+import { climates, courtStations, floorNames, fortGround, mainGround, nearRelic, northRoad, onGround, orchardRoad, reefFish, relics } from './harbor-world.mjs';
 
 export const stops = [
   { route: '灯市', icon: '灯', x: -5.1, z: -.7, y: 1.35, color: '#ffc785', resident:'猫掌柜', voice:'夜市还开着。你找的是哪封信的主人？' },
@@ -60,7 +60,7 @@ export function harborMarkup() {
     <div class="voyage-stick" aria-hidden="true"><i></i></div>
     <aside class="voyage-panel" hidden>
       <div class="voyage-info"><b data-world-title></b><p data-world-hint></p></div>
-      <div data-reef-pad hidden><button data-dive>潜入海底</button><button data-relic hidden></button></div>
+      <div data-reef-pad hidden><button data-dive>自动下潜</button><button data-relic hidden></button></div>
       <div data-sail-pad><button data-helm="left" aria-label="左舵">↶</button><button data-helm="go">前进</button><button data-helm="back">倒船</button><button data-helm="right" aria-label="右舵">↷</button></div>
       <div data-court-pad>
         <div class="floor-picker">${floorNames.map((name,i)=>`<button data-floor="${i}" aria-label="${i+1}楼${name}">${i+1}F</button>`).join('')}</div>
@@ -68,7 +68,7 @@ export function harborMarkup() {
       </div>
       <button data-harbor-mode="roam">返回全岛</button>
     </aside>
-    <div class="depth-pad" hidden><button data-helm="rise" aria-label="按住上潜">↑ 上潜</button><output></output><button data-helm="sink" aria-label="按住下潜">↓ 下潜</button></div>
+    <div class="depth-pad" hidden><button data-helm="rise" aria-label="按住上浮">↑ 上浮</button><output aria-live="off"></output><button data-helm="sink" aria-label="按住下潜">↓ 下潜</button></div>
     <p class="harbor-discovery" hidden role="status"></p>
     <aside class="harbor-person" hidden><strong></strong><p></p><button data-handover="true">把信交给他</button><button data-harbor-close>返回</button></aside>
     <aside class="fish-panel" hidden aria-label="归潮钓鱼">
@@ -181,13 +181,10 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     const nearest=missing[0];
     voyage.dataset.position=s.x.toFixed(1)+' / '+s.z.toFixed(1);
     const depth=s.diving?'reef':'surface';
-    depthPad.hidden=!s.diving;
+    depthPad.hidden=false;
     const reading=s.depth.toFixed(1)+' m';
     if(meter.textContent!==reading)meter.textContent=reading;
-    if(voyage.dataset.depth!==depth){
-      voyage.dataset.depth=depth;
-      if(!motion.matches)layer.animate([{filter:'brightness(1.45) blur(4px)'},{filter:'none'}],{duration:440,easing:'ease-out'});
-    }
+    if(voyage.dataset.depth!==depth)voyage.dataset.depth=depth;
     const count=reefFish.filter(id=>s.seen[id]).length;
     const area=s.z>29?'深海遗迹':s.z>16?'沉船湾':'珊瑚湾';
     if(s.z>16 && s.diving && crossGate(s)){
@@ -196,15 +193,15 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     const tip=!s.diving?area+' · 游泳':elapsed<showUntil?observed:
       '点鱼观察 '+count+'/'+reefFish.length+(count===reefFish.length?' · 已集齐':' · 集齐奖 100 邮票');
     if(title.textContent!==tip)title.textContent=tip;
-    const msg=!s.diving?'拖动画面环顾，潜入海底寻找遗珍。':s.z>16?
+    const msg=!s.diving?'按住下潜，松开悬停 · 拖动画面环顾':s.z>16?
       area+' · '+(s.gates&(s.z>29?2:1)?'光环已点亮':'穿过光环 +30 邮票'):nearest?
       '遗珍 '+(3-missing.length)+'/3 · '+nearest.name+' '+nearest.d.toFixed(1)+' m':
       s.lit?'潮汐之心已点亮 · 自由探索':'遗珍 3/3 · 回城点亮潮汐之心';
     if(hint.textContent!==msg)hint.textContent=msg;
-    const diveLabel=s.diving?'浮出水面':'潜入海底';
+    const diveLabel=s.cruise?'停止升降':s.diving?'自动上浮':'自动下潜';
     if(dive.textContent!==diveLabel)dive.textContent=diveLabel;
     pickup.hidden=!s.diving || s.lit;
-    const action=!nearest?'回城交付':nearest.d<1.45 && s.lift<=1?'拾取'+nearest.name:'游向'+nearest.name;
+    const action=!nearest?'回城交付':nearRelic(relics[nearest.i],s)?'拾取'+nearest.name:'游向'+nearest.name;
     if(pickup.textContent!==action)pickup.textContent=action;
     return nearest;
   }
@@ -375,7 +372,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     else if(!voyage.hidden) {
       atlas.value=next==='swim'?site:next;
       setCamera(next,site);
-      if(next==='swim' && site!=='swim')scene.dive();
+      if(next==='swim' && site!=='swim')scene.swim.cruise=-1;
       draw(performance.now());schedule();
     }
     else if(next==='roam' || next==='post') setCamera('home');
@@ -492,16 +489,18 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
       scene.setTime(null);draw(performance.now());return;
     }
     if(activity==='swim' && button===dive){
-      scene.dive();draw(performance.now());return;
+      const s=scene.swim;
+      s.cruise=s.cruise?0:s.diving?1:-1;
+      draw(performance.now());return;
     }
     if(activity==='swim' && button===pickup){
       const next=reefStatus();
       if(!next){
         mode('court');voyage.querySelector('[data-station="3"]').click();
-      }else if(next.d<1.45 && scene.swim.lift<=1){
+      }else if(nearRelic(relics[next.i],scene.swim)){
         collect(next.i,scene.swim);draw(performance.now());
       }else{
-        const {x,z}=relics[next.i];scene.swim.lift=0;scene.swim.target=[x,z];
+        const {x,z}=relics[next.i];scene.swim.cruise=-1;scene.swim.target=[x,z];
       }
       return;
     }
@@ -628,6 +627,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     scene.helm.steer=Number(keys.has('right'))-Number(keys.has('left'));
     scene.helm.thrust=Number(keys.has('go'))-Number(keys.has('back'));
     scene.helm.vertical=Number(keys.has('rise'))-Number(keys.has('sink'));
+    if(keys.has('rise') || keys.has('sink'))scene.swim.cruise=0;
     if(keys.size || stickId!==null){
       scene.helm.target=scene.swim.target=null;
       for(const pointer of pointers.values())pointer.moved=true;
@@ -664,7 +664,11 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     e.preventDefault();held.set(e.code,keyMap[e.key]);drive();
   },options);
   document.addEventListener('keyup',e=>{if(held.delete(e.code))drive();},options);
-  function stopHelm(){held.clear();releaseStick();pointers.clear();drive();}
+  function stopHelm(){
+    held.clear();releaseStick();pointers.clear();
+    if(scene)scene.swim.cruise=0;
+    drive();
+  }
   window.addEventListener('orientationchange',stopHelm,options);
   window.addEventListener('blur',stopHelm,options);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stopHelm();},options);

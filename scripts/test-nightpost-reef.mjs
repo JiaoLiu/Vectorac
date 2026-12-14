@@ -26,8 +26,18 @@ try {
   assert.ok(await evaluate('!document.querySelector(".harbor-tools").hidden'));
   await tap('[data-harbor-mode=swim]');
   await waitFor('document.querySelector(".voyage-panel").dataset.depth==="surface"');
+  const depth=()=>evaluate('parseFloat(document.querySelector(".depth-pad output").textContent)');
+  const cruising='document.querySelector("[data-dive]").textContent==="停止升降"';
+  await hold('sink',500);
+  const paused=await depth();
+  assert.ok(paused>0 && paused<3.6);
+  await new Promise(resolve=>setTimeout(resolve,400));
+  assert.equal(await depth(),paused);
+  await tap('[data-dive]');
+  await waitFor('document.querySelector(".voyage-panel").dataset.depth==="surface"');
   await tap('[data-dive]');
   await waitFor('document.querySelector(".voyage-panel").dataset.depth==="reef"');
+  await waitFor('!('+cruising+')');
   for(const [w,h] of [[320,740],[390,844],[568,320],[844,390]]){
     await viewport(w,h);
     const tools=await evaluate(`[...document.querySelectorAll('.harbor-tools button')].map(button=>{
@@ -59,6 +69,7 @@ try {
   await tap('[data-dive]');
   await waitFor('document.querySelector("[data-relic]").hidden');
   await tap('[data-dive]');
+  await waitFor('!document.querySelector("[data-relic]").hidden');
   for(let i=0;i<3;i++){
     await tap('[data-relic]');
     await waitFor('document.querySelector("[data-relic]").textContent.startsWith("拾取")',25000);
@@ -88,10 +99,10 @@ try {
     await b.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     assert.equal(await evaluate('String(getSelection())'),'');
   }
-  const depth=()=>evaluate('parseFloat(document.querySelector(".depth-pad output").textContent)');
   for(const site of ['wreck','ruins']){
     await tap('[data-atlas-toggle]');await tap('[data-route="'+site+'"]');
     await waitFor('document.querySelector(".voyage-panel").dataset.depth==="reef"');
+    await waitFor('!('+cruising+')',25000);
     const start=await depth();assert.ok(start>(site==='wreck'?7:17));
     await hold('rise',680);assert.ok(await depth()<start);
     await hold('sink',900);assert.ok(await depth()>start-.4);

@@ -3,6 +3,43 @@ import { fishMesh } from './harbor-models.mjs';
 import { fishSpecies } from './harbor-activities.mjs';
 import { bedDepth, gates, relics, reefFish } from './harbor-world.mjs';
 
+// Only while crossing the waterline: composite the reef over the harbor from
+// the same camera. Reuse one capped target; deeper dives draw the reef directly.
+export function makeWaterline(renderer){
+  const target=new T.WebGLRenderTarget(1,1);
+  target.texture.encoding=renderer.outputEncoding;
+  const size=new T.Vector2(),screen=new T.Scene(),camera=new T.Camera();
+  const material=new T.ShaderMaterial({
+    transparent:true,depthTest:false,depthWrite:false,
+    uniforms:{reef:{value:target.texture},progress:{value:0},time:{value:0}},
+    vertexShader:`varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+    fragmentShader:`varying vec2 v;uniform sampler2D reef;uniform float progress,time;
+      void main(){
+        float wave=.022*sin(v.x*14.+time*3.)+.009*sin(v.x*39.-time*4.);
+        float d=mix(-.16,1.16,progress)-v.y+wave;
+        float edge=exp(-abs(d)*42.);
+        vec3 c=texture2D(reef,v+vec2(wave*.36,.014)*edge).rgb;
+        gl_FragColor=vec4(c+vec3(.26,.54,.56)*edge,smoothstep(-.11,.08,d));
+      }`,
+  });
+  const quad=new T.Mesh(new T.PlaneGeometry(2,2),material);
+  quad.frustumCulled=false;screen.add(quad);
+  function draw(reef,view,progress,time){
+    renderer.getDrawingBufferSize(size);
+    const scale=Math.min(1,1050/Math.max(size.x,size.y));
+    target.setSize(Math.round(size.x*scale),Math.round(size.y*scale));
+    material.uniforms.progress.value=progress;material.uniforms.time.value=time;
+    const clear=renderer.autoClear;
+    try{
+      renderer.setRenderTarget(target);
+      renderer.render(reef,view);
+      renderer.setRenderTarget(null);
+      renderer.autoClear=false;renderer.render(screen,camera);
+    }finally{renderer.autoClear=clear;renderer.setRenderTarget(null);}
+  }
+  return {draw,dispose(){target.dispose();material.dispose();quad.geometry.dispose();}};
+}
+
 // Separate pass below the surface: no town, birds or distant ocean draws on a dive.
 export function makeReef({geom,box,group,mat,cyl,glow}) {
   const scene=new T.Scene(), sun=new T.DirectionalLight(0xfff5db,1.35);
@@ -11,6 +48,18 @@ export function makeReef({geom,box,group,mat,cyl,glow}) {
   scene.fog=new T.FogExp2(0x08758c,.112);
   scene.add(sun,new T.HemisphereLight(0xcaffff,0x5faaba,1.12));
   const t={value:0},dark={value:0};
+  // Looking back up: a moving ceiling of light, fading away at depth.
+  const surface=new T.ShaderMaterial({side:T.BackSide,uniforms:{t,dark,water:{value:scene.background}},
+    vertexShader:`varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
+    fragmentShader:`varying vec3 w;uniform float t,dark;uniform vec3 water;
+      void main(){
+        vec2 p=w.xz;
+        float waves=sin(2.8*p.x+sin(p.y*3.+t))+cos(p.y*4.-t*1.2+p.x)+.4*sin(p.y*13.+p.x*7.+t);
+        float glint=pow(clamp(.5+.2*waves,0.,1.),4.);
+        vec3 sky=mix(vec3(.22,.8,.83),vec3(.74,.98,1.),glint)*(1.-dark*.72);
+        gl_FragColor=vec4(mix(sky,water,smoothstep(.4,17.,distance(cameraPosition,w))),1.);
+      }`});
+  geom(scene,new T.PlaneGeometry(80,86).rotateX(-Math.PI/2),surface,0,.12,22);
   const bottom=new T.PlaneGeometry(76,80,114,160).rotateX(-Math.PI/2);
   const p=bottom.attributes.position;
   for(let i=0;i<p.count;i++)p.setY(i,-bedDepth(p.getZ(i)+22)+.17*Math.sin(p.getX(i)*1.7+p.getZ(i))+.1*Math.sin(p.getZ(i)*2));

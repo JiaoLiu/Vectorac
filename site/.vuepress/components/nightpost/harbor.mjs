@@ -2,8 +2,8 @@ import * as T from 'three';
 import { mergeBufferGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { initial, paths, stops } from './harbor-layout.mjs';
 import { makeWater } from './harbor-water.mjs';
-import { makeReef } from './harbor-reef.mjs';
-import { bedDepth, diveSites, setHour, swimPoint, swimStep, weatherAt } from './harbor-world.mjs';
+import { makeReef, makeWaterline } from './harbor-reef.mjs';
+import { bedDepth, depthStep, diveSites, setHour, swimPoint, swimStep, weatherAt } from './harbor-world.mjs';
 import { createWildlife } from './harbor-wildlife.mjs';
 import { fisheries, fishSpecies } from './harbor-activities.mjs';
 import { fishMesh } from './harbor-models.mjs';
@@ -671,7 +671,7 @@ export function makeScene(root) {
     box(diver,suit,side*.25,.03,.12,.11,.12,.4).rotation.y=side*.53;
     return box(diver,mint,side*.13,0,-.51,.17,.06,.42);
   });
-  let reef,weather=-1,seaLevel=-1,direction=-1,swell=0;
+  let reef,waterline,weather=-1,seaLevel=-1,direction=-1,swell=0;
   const drops=[];
   for(let i=0;i<960;i++){
     const x=Math.random()*26-13,y=Math.random()*24-12,z=Math.random()*26-13;
@@ -694,13 +694,14 @@ export function makeScene(root) {
     const wasInside=inside;
     targetY=which==='fort'?4.42:which==='home'?2.28:.45;
     inside=which==='court';helm.active=which==='sail';
-    if(swim.diving)scene.add(diver);
+    if(diver.parent!==scene)scene.add(diver);
     swim.active=which==='swim';swim.diving=false;swim.target=null;
     helm.target=null;helm.steer=helm.thrust=0;
     tracking=which==='follow';
     if(swim.active){
       const {x,z}=diveSites[stopIndex]||diveSites.swim;
-      Object.assign(swim,{x,z,h:0,lift:0,depth:0});
+      Object.assign(swim,{x,z,h:0,depth:0,velocity:0,cruise:0});
+      diver.rotation.set(0,0,0,'YXZ');
       goal=[Math.PI,.33,swim.x,swim.z,.24];
     } else if(inside) {
       floor=stopIndex??0;roomX=floorX(floor);
@@ -730,7 +731,7 @@ export function makeScene(root) {
     tracking=false;
     const yaw=goal[0]-dx*.007;
     goal=[pose[0]+Math.atan2(Math.sin(yaw-pose[0]),Math.cos(yaw-pose[0])),
-      T.MathUtils.clamp(goal[1]+dy*.004,.25,1.1),goal[2],goal[3],goal[4]];
+      T.MathUtils.clamp(goal[1]+dy*.004,swim.active?-.85:.25,1.1),goal[2],goal[3],goal[4]];
   }
   // Move in the camera's horizontal basis, not the ship's heading. Vertical
   // screen motion covers more sea at shallow angles than in a top-down view.
@@ -759,13 +760,18 @@ export function makeScene(root) {
     }
     if(!moving) return false;
     const [yaw,pitch,x,z,zoom]=pose;
-    const distance=swim.active?T.MathUtils.clamp(zoom*15,2.9,swim.diving?6:10):
+    const distance=swim.active?T.MathUtils.clamp(zoom*15,2.9,6):
       (width/height>=1.35?19:Math.max(20,17/(width/height)))*zoom;
     const h=distance*Math.cos(pitch);
     look.set(x,swim.active?-swim.depth:aimY,z);
     cameraDirection.set(Math.sin(yaw)*h,Math.sin(pitch)*distance,Math.cos(yaw)*h);
     camera.position.copy(look).add(cameraDirection);
-    if(swim.diving) camera.position.y=T.MathUtils.clamp(camera.position.y,1.15-bedDepth(camera.position.z),-.35);
+    if(swim.active){
+      const immersion=T.MathUtils.smoothstep(swim.depth,0,1.25);
+      const above=Math.max(.45,Math.sin(pitch)*distance);
+      const below=T.MathUtils.clamp(camera.position.y,1.15-bedDepth(camera.position.z),-.32);
+      camera.position.y=T.MathUtils.lerp(above,below,immersion);
+    }
     camera.lookAt(look);camera.updateMatrixWorld();
     camDirty=false;
     return true;
@@ -815,14 +821,18 @@ export function makeScene(root) {
     if(swim.active) {
       swimStep(swim,dt,pose[0],helm);
       goal[2]=swim.x;goal[3]=swim.z;
-      const maxDepth=bedDepth(swim.z)-1.35;
-      swim.lift=T.MathUtils.clamp(swim.lift+(helm.vertical||0)*dt*3.8,0,maxDepth-1);
-      const depth=swim.diving?maxDepth-swim.lift:0;
-      if(depth!==swim.depth)camDirty=true;
-      swim.depth=depth;
-      diver.position.set(swim.x,swim.diving?-depth+.07*Math.sin(time*2):tide(swim.x,swim.z)+.065,swim.z);
-      diver.rotation.y=swim.h;
-      fins.forEach((fin,i)=>fin.rotation.x=Math.sin(time*7+i*Math.PI)*.55);
+      const previous=swim.depth;
+      depthStep(swim,dt,helm.vertical);
+      if(swim.depth!==previous)camDirty=true;
+      const immersion=T.MathUtils.smoothstep(swim.depth,0,1.25);
+      const floatY=T.MathUtils.lerp(tide(swim.x,swim.z)+.065,.045*Math.sin(time*2),immersion);
+      diver.position.set(swim.x,floatY-swim.depth,swim.z);
+      const tilt=-Math.atan(swim.velocity*.48);
+      diver.rotation.x=T.MathUtils.lerp(diver.rotation.x,tilt,1-Math.exp(-dt*9));
+      const turn=swim.h-diver.rotation.y;
+      diver.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-dt*12));
+      const kick=swim.velocity || swim.target || helm.thrust || helm.steer || helm.stickX || helm.stickY;
+      fins.forEach((fin,i)=>fin.rotation.x=Math.sin(time*7+i*Math.PI)*(kick?.65:.21));
     }
     if(inside){
       if(floor===2 && swim.towerStep>=2)wheels.forEach((wheel,i)=>wheel.rotation.z=time*(i===1?-.54:.54));
@@ -837,10 +847,15 @@ export function makeScene(root) {
     if(inside){goal[2]=roomX+avatar.x*(floor?.45:.82);goal[3]=floor?avatar.z*.28-1:avatar.z*.74;}
     const moving=updateCamera(immediate, position);
     if(swim.diving){
+      reef??=makeReef({geom,box,group,mat,cyl,glow});
       reef.update(time,dt,swim,duskLevel,swim.mask);
-      renderer.render(reef.scene,camera);
-      return moving;
+      if(swim.depth>=1.25){
+        if(diver.parent!==reef.scene)reef.scene.add(diver);
+        renderer.render(reef.scene,camera);
+        return moving;
+      }
     }
+    if(diver.parent!==scene)scene.add(diver);
     sea.uniform.night.value=duskLevel;
     const cloud=inside?0:front.cloud;
     scene.background.copy(daySky).lerp(nightSky,duskLevel).lerp(sunset,sky.twilight*.78).lerp(overcast,cloud*(1-.78*duskLevel));
@@ -936,6 +951,11 @@ export function makeScene(root) {
       motes[i].material.opacity=duskLevel*(.24+.21*Math.sin(i+time*.58));
     }
     renderer.render(scene,camera);
+    if(swim.diving){
+      waterline??=makeWaterline(renderer);
+      reef.scene.add(diver);
+      waterline.draw(reef.scene,camera,swim.depth/1.25,time);
+    }
     return moving;
   }
   function dispose() {
@@ -946,7 +966,7 @@ export function makeScene(root) {
     });
     for(const g of new Set([...geometries,...retired])) g.dispose();
     for(const m of materials) m.dispose();
-    sea.dispose();glowMap.dispose(); renderer.dispose();
+    waterline?.dispose();sea.dispose();glowMap.dispose(); renderer.dispose();
     if(!renderer.getContext().isContextLost()) renderer.forceContextLoss();
     renderer.domElement.remove();
   }
@@ -981,13 +1001,7 @@ export function makeScene(root) {
     }
   }
   return { resize, project, render, dispose, view, orbit, pan, inspect, focus, fish,
-    swim,dive(){
-      reef??=makeReef({geom,box,group,mat,cyl,glow});
-      swim.lift=0;
-      swim.diving=!swim.diving;
-      (swim.diving?reef.scene:scene).add(diver);
-      goal[1]=.33;goal[4]=swim.diving?.33:.24;pose=[...goal];camDirty=true;
-    },
+    swim,
     setTime:hour=>setHour(clock,localHour(),hour),setWeather:id=>{weather=id;},
     setSea:level=>{seaLevel=level;},setWind:degrees=>{direction=degrees;},
     get seaState(){return swell===0?'静海':swell<.55?'微浪':swell<1.5?'涌浪':'风浪';},
