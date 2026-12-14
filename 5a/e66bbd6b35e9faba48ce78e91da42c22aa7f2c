@@ -1,0 +1,171 @@
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.0.8",
+  "base_commit_sha": "5ae66bbd6b35e9faba48ce78e91da42c22aa7f2c",
+  "prompts": {
+    "27f41da6c57a495d": {
+      "agent_id": {
+        "tool": "trae",
+        "id": "6acdda8ef9e87c4613dc6b4e",
+        "model": "unknown"
+      },
+      "human_author": "Jiao <liujiao@cmhi.chinamobile.com>",
+      "messages": [],
+      "total_additions": 0,
+      "total_deletions": 0,
+      "accepted_lines": 451,
+      "overriden_lines": 0
+    },
+    "5058ed3dc1a97a8c": {
+      "agent_id": {
+        "tool": "trae",
+        "id": "6ac848ce090dc5dc9234c7bc",
+        "model": "unknown"
+      },
+      "human_author": "Jiao <liujiao@cmhi.chinamobile.com>",
+      "messages": [],
+      "total_additions": 0,
+      "total_deletions": 0,
+      "accepted_lines": 213,
+      "overriden_lines": 0
+    },
+    "bfcf2812a5394d1a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "019ffe24-0691-79c0-9329-ff854e9d5202",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Jiao <liujiao@cmhi.chinamobile.com>",
+      "messages": [],
+      "total_additions": 0,
+      "total_deletions": 0,
+      "accepted_lines": 9,
+      "overriden_lines": 0
+    },
+    "dafa53d24eba03ae": {
+      "agent_id": {
+        "tool": "trae",
+        "id": "6ae40b87c4d2a6775a0b762d",
+        "model": "unknown"
+      },
+      "human_author": "Jiao <liujiao@cmhi.chinamobile.com>",
+      "messages": [],
+      "total_additions": 0,
+      "total_deletions": 0,
+      "accepted_lines": 35,
+      "overriden_lines": 0
+    },
+    "e86933ad8403d940": {
+      "agent_id": {
+        "tool": "trae",
+        "id": "6acef816f9e87c4613dc730f",
+        "model": "unknown"
+      },
+      "human_author": "Jiao <liujiao@cmhi.chinamobile.com>",
+      "messages": [],
+      "total_additions": 0,
+      "total_deletions": 0,
+      "accepted_lines": 148,
+      "overriden_lines": 0
+    }
+  },
+  "commit_stats": {
+    "git_diff_added_lines": 175,
+    "git_diff_deleted_lines": 50,
+    "ai_additions": 0,
+    "ai_accepted": 0,
+    "BYMC": 175,
+    "mixed_additions": 0,
+    "BYAC": 0,
+    "BYRC": 0,
+    "per_file": {
+      "dev/games/NIGHTPOST_PREVIEW.md": {
+        "BYMC": [
+          "13"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      },
+      "scripts/test-nightpost-reef.mjs": {
+        "BYMC": [
+          "29-37",
+          "40",
+          "72",
+          "105"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      },
+      "scripts/test-nightpost.mjs": {
+        "BYMC": [
+          "10",
+          "122-146",
+          "148",
+          "155-159"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      },
+      "site/.vuepress/components/nightpost/harbor-layout.mjs": {
+        "BYMC": [
+          "2",
+          "63",
+          "71",
+          "184",
+          "187",
+          "196",
+          "201",
+          "204",
+          "375",
+          "492-494",
+          "500",
+          "503",
+          "630",
+          "667-671"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      },
+      "site/.vuepress/components/nightpost/harbor-reef.mjs": {
+        "BYMC": [
+          "6-42",
+          "51-62"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      },
+      "site/.vuepress/components/nightpost/harbor-world.mjs": {
+        "BYMC": [
+          "108-123",
+          "139-141",
+          "143-144"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      },
+      "site/.vuepress/components/nightpost/harbor.mjs": {
+        "BYMC": [
+          "5-6",
+          "674",
+          "697",
+          "703-704",
+          "734",
+          "763",
+          "769-774",
+          "824-835",
+          "850",
+          "852-856",
+          "858",
+          "954-958",
+          "969",
+          "1004"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      }
+    }
+  },
+  "commit_timestamp": 1797210771,
+  "requirement_id": ""
+}
