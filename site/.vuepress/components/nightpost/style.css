@@ -302,10 +302,11 @@ body[data-nightpost-view=jobs],body[data-nightpost-view=jobs] * {
   -webkit-tap-highlight-color: transparent;
 }
 body[data-nightpost-view=jobs] {overscroll-behavior:none;}
-.jobs :is(.harbor-scene canvas,[data-helm],.fish-panel[data-phase=reel] [data-fish-action]) {touch-action:none;}
+.jobs :is([data-helm],.fish-panel[data-phase=reel] [data-fish-action]) {touch-action:none;}
 .jobs .harbor { position: absolute; inset: 0; border: 0; border-radius: 0; height: 100%; box-shadow: none; }
 .jobs .harbor::after { background: linear-gradient(180deg,#142b404f,transparent 20% 78%,#101e3179); }
-.jobs [data-map=live] .harbor-scene { touch-action: none; }
+.jobs [data-map=live] .harbor-scene,
+.jobs .harbor-scene canvas { touch-action: var(--sea-touch, none); }
 .jobs .harbor-camera { bottom: max(12px,env(safe-area-inset-bottom)); left: max(12px,env(safe-area-inset-left)); gap: 0; z-index: 8; }
 .jobs .harbor-tide { top: auto; bottom: max(15px,env(safe-area-inset-bottom)); right: max(12px,env(safe-area-inset-right)); }
 .harbor-docks { display: none; position: absolute; z-index: 7; right: max(12px,env(safe-area-inset-right));
@@ -780,8 +781,7 @@ html[data-island-scroll] body[data-nightpost-view=jobs] {
 }
 [data-island-scroll] .jobs { height: var(--island-height, 100dvh); }
 /* WebKit intersects the touched canvas's policy with its ancestors' policies. */
-[data-island-pan] .jobs [data-map=live] .harbor-scene,
-[data-island-pan] .jobs .harbor-scene canvas { touch-action: pan-y; }
+[data-island-pan] .jobs { --sea-touch: pan-y; }
 /* Keep a second swipe available between the HUD buttons. */
 [data-island-scroll] .jobs .harbor::before {
   content: ""; position: absolute; inset: 0 0 auto; height: 52px; z-index: 2; touch-action: pan-y;

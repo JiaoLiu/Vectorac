@@ -551,8 +551,12 @@ try {
   await waitFor('parseFloat(document.documentElement.style.getPropertyValue("--island-height")) > 0');
   async function swipeSea(dx,dy) {
     const start = await evaluate(`(() => {
-      const x = Math.round(innerWidth * .46), y = Math.round(innerHeight * .69);
-      return document.elementFromPoint(x,y)?.matches('.harbor-scene canvas') ? {x,y} : null;
+      const y = Math.round(innerHeight * .69);
+      for (const fraction of [.46,.55,.36,.6,.3]) {
+        const x = Math.round(innerWidth * fraction);
+        if (document.elementFromPoint(x,y)?.matches('.harbor-scene canvas')) return {x,y};
+      }
+      return null;
     })()`);
     assert.ok(start, 'swipe starts on the 3D canvas');
     await send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[start]});
@@ -565,6 +569,7 @@ try {
   await waitFor('document.querySelector(".harbor").dataset.map==="live"');
   const cam = 'document.querySelector(".harbor").dataset.camera';
   const startCamera = await evaluate(cam);
+  assert.equal(await evaluate('getComputedStyle(document.querySelector(".harbor-scene canvas")).touchAction'), 'pan-y');
   await swipeSea(0,-110);
   await waitFor('scrollY > 40 && !document.documentElement.hasAttribute("data-island-pan")');
   assert.equal(await evaluate(cam), startCamera, 'native swipe does not rotate the island');
