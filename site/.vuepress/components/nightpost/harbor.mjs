@@ -7,7 +7,7 @@ import { bedDepth, depthStep, diveSites, setHour, swimPoint, swimStep, weatherAt
 import { createWildlife } from './harbor-wildlife.mjs';
 import { fisheries, fishSpecies } from './harbor-activities.mjs';
 import { fishMesh } from './harbor-models.mjs';
-import { advanceClock, courtStations, createFleet, dolphinWaters, fortGround, hallPoint, hallScale, localHour, mainGround, navigable, northRoad, orchardRoad, skyAt, stepFleet } from './harbor-world.mjs';
+import { advanceClock, courtStations, createFleet, dolphinWaters, fortGround, hallPoint, hallScale, localHour, mainGround, mountainGrounds, navigable, northRoad, orchardRoad, skyAt, stepFleet } from './harbor-world.mjs';
 
 export function makeScene(root) {
   const layer = root.querySelector('.harbor-scene');
@@ -192,6 +192,7 @@ export function makeScene(root) {
   const mountain=island(0,-4.3,2.26,1.74,.79,1);
   const shore=island(5.15,-.05,2.16,1.83,.79,2);
   const offshore=fisheries.slice(1).map(({x,z},i)=>island(x,z-2.45,3.2+i*.26,2.42,.68,8+i));
+  coasts.push(...mountainGrounds);
   const sea=makeWater(coasts);scene.add(sea.mesh);
   // Lower bailey with a gatehouse, flanking halls and an avenue up to the keep.
   for(const side of [-1,1]){
@@ -393,8 +394,7 @@ export function makeScene(root) {
       }
     }
   }
-  const ranges=[[-16,-32,17,1.1],[7,-39,19,1.2],[22,-34,15,1.2]];
-  for(const [rx,rz,height,size] of ranges) {
+  for(const {x:rx,z:rz,height,size} of mountainGrounds) {
     const ridge=group(scene,rx,-1,rz);
     for(let p=0;p<5;p++) {
       const peak=geom(ridge,new T.IcosahedronGeometry(1,1),mat(p%2?0x719895:0x517888), (p-2)*2,.3,Math.sin(p)*1.5);

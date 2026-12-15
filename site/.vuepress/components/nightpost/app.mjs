@@ -81,30 +81,48 @@ async function setFullscreen(on) {
   finally { switchingScreen = false; }
 }
 
-// As in the battle table, the document can scroll behind the fixed game on iOS.
-// Keep camera gestures on the canvas, and track Safari's actual visible height.
-let viewportFrame, settle;
+// The first vertical drag scrolls the document behind the fixed island. Once
+// Safari expands the viewport, hand vertical drags back to the camera.
+let viewportFrame, settle = [], referenceHeight = 0, scrollStart = 0;
+function enablePagePan() {
+  if (window.scrollY > 120) window.scrollTo(0, 1);
+  scrollStart = Math.max(0, window.scrollY);
+  screenRoot.setAttribute('data-island-pan', '');
+}
 function fitViewport() {
   if (!screenRoot.hasAttribute('data-island-scroll')) return;
   cancelAnimationFrame(viewportFrame);
   viewportFrame = requestAnimationFrame(() => {
     const vv = window.visualViewport;
     const height = vv?.height && vv.scale === 1 ? vv.height : innerHeight;
+    // Compare against a stable height: the toolbar can animate a few px per frame.
+    if (Math.abs(referenceHeight - height) > 12) {
+      if (height < referenceHeight) enablePagePan();
+      else if (referenceHeight) screenRoot.removeAttribute('data-island-pan');
+      referenceHeight = height;
+    }
+    // Some browsers scroll without reporting a change in visualViewport.
+    if (window.scrollY - scrollStart > 40) screenRoot.removeAttribute('data-island-pan');
     screenRoot.style.setProperty('--island-height', height + 'px');
   });
 }
 function syncScroll(enabled) {
   if (screenRoot.hasAttribute('data-island-scroll') === enabled) return;
   screenRoot.toggleAttribute('data-island-scroll', enabled);
-  clearTimeout(settle);
+  settle.forEach(clearTimeout);
+  settle = [];
   cancelAnimationFrame(viewportFrame);
   if (enabled) {
-    fitViewport();
-    settle = setTimeout(() => {
+    referenceHeight = 0;
+    enablePagePan();
+    const recover = () => {
       if (!scrollY) window.scrollTo(0, 1);
       fitViewport();
-    }, 240);
+    };
+    recover();
+    settle = [80, 240, 600].map(delay => setTimeout(recover, delay));
   } else {
+    screenRoot.removeAttribute('data-island-pan');
     screenRoot.style.removeProperty('--island-height');
     window.scrollTo(0, 0);
   }
@@ -139,15 +157,16 @@ document.addEventListener('keydown', event => {
   }
 });
 screenButton.addEventListener('click', () => setFullscreen(!fullscreen()));
-// A direct link or rotation may have no transient activation. Use the first
-// real game gesture without cancelling its original action.
+// Request on pointerdown, before audio or camera handlers can consume the
+// gesture. Pointerup and click remain fallbacks without cancelling the action.
 function enterOnPlay(event) {
   if (!pendingScreen || !event.isTrusted || !main.contains(event.target)) return;
-  if (event.type === 'pointerdown' && event.pointerType !== 'mouse') return;
+  if (event.type === 'pointerdown' && navigator.userActivation?.isActive === false) return;
   setFullscreen(true);
 }
 for (const type of ['pointerdown', 'pointerup', 'click']) document.addEventListener(type, enterOnPlay, true);
 window.addEventListener('resize', fitViewport);
+window.addEventListener('scroll', fitViewport, { passive: true });
 window.visualViewport?.addEventListener('resize', fitViewport);
 window.visualViewport?.addEventListener('scroll', fitViewport);
 window.addEventListener('pageshow', () => { syncScreen(); fitViewport(); });
@@ -480,7 +499,7 @@ function switchView(next, scrollToPack = false) {
   view = next;
   render();
   if (scrollToPack) document.querySelector('#pack-order')?.scrollIntoView({ block: 'start' });
-  else window.scrollTo(0, 0);
+  else if (!screenRoot.hasAttribute('data-island-scroll')) window.scrollTo(0, 0);
 }
 
 function inspect(id) {
@@ -620,6 +639,14 @@ document.addEventListener('click', event => {
     try { localStorage.setItem('nightpost-music', on ? 'on' : 'off'); } catch {}
     return;
   }
+  const d = button.dataset;
+  // Request fullscreen before resuming audio, which can consume Safari's gesture.
+  if (!busy && view !== 'jobs' && landscape.matches &&
+      (d.view === 'jobs' || Object.hasOwn(d, 'earnStamps')) &&
+      touchDevice && supportsScreen && !standalone.matches && !navigator.standalone) {
+    pendingScreen = true;
+    setFullscreen(true);
+  }
   audio.open();
   if (button.closest('#showcase')) return;
   if (button.closest('#inspection')) {
@@ -633,7 +660,6 @@ document.addEventListener('click', event => {
     return;
   }
   if (busy) return;
-  const d = button.dataset;
   if (d.view) switchView(d.view, Object.hasOwn(d, 'scrollPack'));
   else if (Object.hasOwn(d, 'people')) {
     filter = 'people';

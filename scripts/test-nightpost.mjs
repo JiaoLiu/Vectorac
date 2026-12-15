@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { cards, cardById, harborRoutes, jobs, parallelPrints, routes } from '../site/.vuepress/components/nightpost/catalog.mjs';
 import { FINALE_ODDS, collectPack, deliver, finaleBand, initialState, isCollected, loadState, markRevealed, openPack, readFishCounts, recordCatch } from '../site/.vuepress/components/nightpost/rules.mjs';
 import { FISH_TENSION_WARNING, SHOAL_BONUS, castLine, fisheries, fishSpecies, hookFish, stepFishing } from '../site/.vuepress/components/nightpost/harbor-activities.mjs';
-import { advanceClock,courtAction,courtStations,createFleet,dolphinTrack,dolphinWaters,fortGround,hallPoint,localHour,mainGround,navigable,northRoad,onGround,orchardRoad,skyAt,stepFleet } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
+import { advanceClock,courtAction,courtStations,createFleet,dolphinTrack,dolphinWaters,fortGround,hallPoint,localHour,mainGround,mountainGrounds,navigable,northRoad,onGround,orchardRoad,skyAt,stepFleet } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
 import { climates,collectRelic,observeFish,reefFish,relics,setHour,swimStep,weatherAt } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
 import { bedDepth,depthStep,diveLimit,diveSites,gates,passGate,swimPoint } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
 import { makeWater,waveField } from '../site/.vuepress/components/nightpost/harbor-water.mjs';
@@ -71,6 +71,16 @@ test('analog helm turns to face screen direction before advancing, still checks 
   assert.ok(boat.blocked);
   stepFleet([boat],.1,()=>true,{active:true},0);
   assert.equal(boat.z,z);
+});
+
+test('mountain ranges are solid and stop a ship sailing at full throttle',()=>{
+  const mountain=mountainGrounds[0];
+  assert.equal(navigable(mountain.x,mountain.z,mountainGrounds),false);
+  assert.equal(navigable(0,20,mountainGrounds),true);
+  const boat={x:mountain.x,z:mountain.z+mountain.sz+6,h:Math.PI,player:true};
+  for(let i=0;i<50;i++)stepFleet([boat],.1,(x,z)=>navigable(x,z,mountainGrounds),{active:true,thrust:1});
+  assert.ok(boat.blocked);
+  assert.ok(boat.z>mountain.z+mountain.sz+1);
 });
 
 test('deep water gates require proximity and depth, each rewards once',()=>{

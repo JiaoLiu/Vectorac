@@ -406,7 +406,8 @@ body[data-nightpost-view=jobs] {overscroll-behavior:none;}
 }
 [data-map=live] .harbor-atlas { display:flex; align-items:center; gap:4px; }
 .harbor-atlas {display:none;position:absolute;z-index:18;right:max(12px,env(safe-area-inset-right));top:max(83px,calc(env(safe-area-inset-top) + 79px));}
-.harbor-atlas [data-atlas-toggle] {min-height:44px;padding-inline:12px;box-shadow:0 3px 12px #142e404d;}
+.harbor-atlas [data-atlas-toggle] {min-height:44px;padding-inline:12px;box-shadow:0 3px 12px #142e404d;display:inline-flex;align-items:center;justify-content:center;gap:6px;line-height:1;}
+.harbor-atlas [data-atlas-toggle] svg {width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;}
 #island-routes {position:absolute;top:50px;right:0;display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:12px;
   width:min(254px,calc(100vw - 24px));max-height:calc(100dvh - 175px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   color:#ffdda8;background:#102f36fa;border:1px solid #e6c18585;border-radius:12px;overflow:auto;overscroll-behavior:contain;box-shadow:0 8px 26px #10213155;}
@@ -775,10 +776,13 @@ dialog.showcase {
 html[data-island-scroll] { overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
 html[data-island-scroll]::-webkit-scrollbar { display: none; }
 html[data-island-scroll] body[data-nightpost-view=jobs] {
-  overflow: visible; overscroll-behavior-y: auto; min-height: calc(100lvh + 120px);
+  overflow: visible; overscroll-behavior-y: auto; min-height: calc(100lvh + 240px);
 }
 [data-island-scroll] .jobs { height: var(--island-height, 100dvh); }
-/* Leave native vertical scrolling between the HUD buttons, not over the stick or camera controls. */
+/* WebKit intersects the touched canvas's policy with its ancestors' policies. */
+[data-island-pan] .jobs [data-map=live] .harbor-scene,
+[data-island-pan] .jobs .harbor-scene canvas { touch-action: pan-y; }
+/* Keep a second swipe available between the HUD buttons. */
 [data-island-scroll] .jobs .harbor::before {
   content: ""; position: absolute; inset: 0 0 auto; height: 52px; z-index: 2; touch-action: pan-y;
 }

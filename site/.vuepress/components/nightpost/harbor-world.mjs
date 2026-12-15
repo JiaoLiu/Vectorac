@@ -3,6 +3,11 @@ const limit=(v,a,b)=>Math.max(a,Math.min(b,v));
 // Northward expansion preserves the launch channel along the southern docks.
 export const mainGround={x:0,z:-5.4,sx:13,sz:8.5,variant:3};
 export const fortGround={x:2.8,z:-14.4,sx:7.9,sz:5.8,variant:12};
+export const mountainGrounds=[
+  {x:-16,z:-32,sx:8.63,sz:4.14,height:17,size:1.1,outline:()=>1},
+  {x:7,z:-39,sx:9,sz:4.38,height:19,size:1.2,outline:()=>1},
+  {x:22,z:-34,sx:9,sz:4.38,height:15,size:1.2,outline:()=>1},
+];
 export const hallScale={x:2.15,z:1.95};
 export const northRoad=[[0,2.6],[2.65,1.25],[2.65,-6.9],[2.8,-9.8]];
 export const orchardRoad=[[-1.2,2.7],[-4.7,2.0],[-7.8,-.4],[-7.8,-6.9],[-8.8,-8.4]];

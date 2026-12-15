@@ -90,6 +90,9 @@ try {
     })()`));
   }
   assert.ok(await evaluate('!document.querySelector("[data-atlas-toggle]").dispatchEvent(new Event("contextmenu",{bubbles:true,cancelable:true}))'));
+  assert.ok(await evaluate(`(()=>{const b=document.querySelector('[data-atlas-toggle]'),text=b.querySelector('span').getBoundingClientRect(),icon=b.querySelector('svg').getBoundingClientRect();
+    return ['flex','inline-flex'].includes(getComputedStyle(b).display) && icon.width===16 && icon.height===16 &&
+      Math.abs(text.y+text.height/2-icon.y-icon.height/2)<=1;})()`),'atlas label and chevron are vertically centered');
   await evaluate('document.querySelector(".harbor").scrollIntoView({block:"center"})');
   assert.equal(await evaluate('getComputedStyle(document.querySelector(".jobs")).touchAction'), 'manipulation');
   const sea = await evaluate(`(() => {
@@ -162,9 +165,12 @@ try {
   for(const [width,height] of [[844,390],[667,375],[568,320]]) {
     await viewport(width,height);
     const layout=await evaluate(`(()=>{const panel=document.querySelector('.voyage-panel'),pr=panel.getBoundingClientRect();
+      const floating=getComputedStyle(panel).overflow==='visible';
       const buttons=[...panel.querySelectorAll('button')].filter(b=>b.getClientRects().length).map(b=>{
         const r=b.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
-        return {text:b.textContent,visible:r.top>=pr.top-1 && r.bottom<=pr.bottom+1 && r.left>=pr.left-1 && r.right<=pr.right+1 && (hit===b || b.contains(hit))};
+        const inside=floating ? r.top>=0 && r.bottom<=innerHeight && r.left>=0 && r.right<=innerWidth
+          : r.top>=pr.top-1 && r.bottom<=pr.bottom+1 && r.left>=pr.left-1 && r.right<=pr.right+1;
+        return {text:b.textContent,visible:inside && (hit===b || b.contains(hit))};
       });
       return {buttons,scrollable:panel.scrollHeight>panel.clientHeight+1};})()`);
     assert.ok(layout.buttons.every(b=>b.visible),`sailing controls are clipped at ${width}x${height}: ${JSON.stringify(layout)}`);
@@ -364,6 +370,7 @@ try {
   assert.equal((await stored()).pending.flipped.length, 5);
   assert.equal(await balance(), '60');
   await tap('[data-earn-stamps]');
+  if (await evaluate('document.fullscreenEnabled')) await waitFor('document.fullscreenElement === document.documentElement');
   assert.ok(await evaluate('!document.querySelector(".letter").hidden'));
   assert.equal((await stored()).pending.flipped.length,5);
   await tap('#island-menu');
@@ -524,6 +531,57 @@ try {
   assert.equal((await stored()).deliveries, fixture.deliveries + 2);
   assert.equal(await evaluate('!!document.querySelector(".harbor canvas")'), false);
   await send('Network.setBlockedURLs', { urls: [] });
+  const { identifier: iosViewport } = await send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+    Object.defineProperty(Document.prototype, 'fullscreenEnabled', { configurable:true, get:() => false });
+    Object.defineProperty(Element.prototype, 'requestFullscreen', { configurable:true, value:undefined });
+    Object.defineProperty(Element.prototype, 'webkitRequestFullscreen', { configurable:true, value:undefined });
+    window.__islandScrolls = [];
+    const scrollTo = window.scrollTo;
+    window.scrollTo = function(...args) { window.__islandScrolls.push(args); return scrollTo.apply(this, args); };
+  }` });
+  await send('Network.setUserAgentOverride', { userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
+  await viewport(844, 390);
+  await navigate('/games/nightpost/?ios-viewport');
+  await waitFor('document.body.dataset.nightpostView === "desk"');
+  await tap('nav [data-view="jobs"]');
+  await waitFor('document.documentElement.hasAttribute("data-island-scroll")');
+  await waitFor('window.__islandScrolls.some(args => args[0] === 0 && args[1] === 1)');
+  assert.equal(await evaluate('scrollY'), 1, 'island entry keeps the Safari toolbar recovery scroll');
+  assert.equal(await evaluate('!!document.fullscreenElement'), false);
+  await waitFor('parseFloat(document.documentElement.style.getPropertyValue("--island-height")) > 0');
+  async function swipeSea(dx,dy) {
+    const start = await evaluate(`(() => {
+      const x = Math.round(innerWidth * .46), y = Math.round(innerHeight * .69);
+      return document.elementFromPoint(x,y)?.matches('.harbor-scene canvas') ? {x,y} : null;
+    })()`);
+    assert.ok(start, 'swipe starts on the 3D canvas');
+    await send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[start]});
+    for (const t of [.06,.17,.35,.6,.85,1]) {
+      await send('Input.dispatchTouchEvent', {type:'touchMove', touchPoints:[{x:start.x+t*dx,y:start.y+t*dy}]});
+    }
+    await new Promise(r=>setTimeout(r,120));
+    await send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
+  }
+  await waitFor('document.querySelector(".harbor").dataset.map==="live"');
+  const cam = 'document.querySelector(".harbor").dataset.camera';
+  const startCamera = await evaluate(cam);
+  await swipeSea(0,-110);
+  await waitFor('scrollY > 40 && !document.documentElement.hasAttribute("data-island-pan")');
+  assert.equal(await evaluate(cam), startCamera, 'native swipe does not rotate the island');
+  await viewport(844,420);
+  await waitFor('document.querySelector(".jobs").offsetHeight === 420');
+  await swipeSea(0,-95);
+  assert.equal(await evaluate(cam), 'free', 'vertical drag returns to the 3D camera');
+  await viewport(844,340);
+  await waitFor('document.documentElement.hasAttribute("data-island-pan")');
+  await tap('[data-camera=home]');
+  await swipeSea(110,0);
+  assert.equal(await evaluate(cam), 'free', 'horizontal drag still orbits with toolbar visible');
+  await swipeSea(0,-100);
+  await waitFor('!document.documentElement.hasAttribute("data-island-pan")');
+  await viewport(390,844);
+  await waitFor('scrollY === 0 && !document.documentElement.hasAttribute("data-island-scroll")');
+  await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: iosViewport });
   await navigate('/blogs/other/games.html');
   await waitFor('!!document.querySelector("a[href=\'/games/nightpost/#island\']")');
   assert.equal(await evaluate('document.querySelector("a[href=\'/games/nightpost/#island\']").closest(".game-grid").previousElementSibling.textContent.trim().includes("解压放松")'), true);

@@ -47,7 +47,7 @@ export function harborMarkup() {
     </aside>
     <div class="harbor-docks" aria-label="飞往地标">${stops.map(s=>`<button data-harbor-site="${s.route}">${s.route}</button>`).join('')}</div>
     <div class="harbor-atlas">
-      <button data-atlas-toggle aria-expanded="false" aria-controls="island-routes">航海图 <span aria-hidden="true">⌄</span></button>
+      <button data-atlas-toggle aria-expanded="false" aria-controls="island-routes"><span>航海图</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
       <aside id="island-routes" aria-label="航海图" hidden>
         <b>巡航与登岛</b>
         <button data-route="atlas">群岛总览</button><button data-route="sail">驾驶邮船</button>
@@ -292,7 +292,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     if(activity==='sail' && scene){
       const {x,z,blocked}=scene.sailing(),coords=x.toFixed(1)+' / '+z.toFixed(1);
       voyage.dataset.position=coords;
-      const msg=blocked?'前方是浅滩或船只，转舵或倒船。':'南方观豚点 0 / 22 · '+coords;
+      const msg=blocked?'前方是岸线、山体或船只，转舵或倒船。':'南方观豚点 0 / 22 · '+coords;
       if(hint.textContent!==msg)hint.textContent=msg;
     }
     const [x,y]=coord(current[0],.94,current[1]);
@@ -552,18 +552,31 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
       discovery.textContent=`夜港见闻 ${discovered.size}/${sights.length} · ${sight.name}：${sight.note}`;
     }
   }
+  function allowPagePan() {
+    return document.documentElement.hasAttribute('data-island-pan') && stickId===null && !held.size;
+  }
   function down(event) {
     if(!routes.hidden || !skyPanel.hidden)return;
     const secondary=event.pointerType==='mouse' && event.button===2 && activity==='roam';
     if(!scene || (!secondary && event.button!==0) || pointers.size>=2) return;
     pointers.set(event.pointerId,{x:event.clientX,y:event.clientY,startX:event.clientX,startY:event.clientY,start:event.timeStamp,moved:pointers.size>0 || secondary || stickId!==null || held.size>0,pan:secondary || event.shiftKey});
-    layer.setPointerCapture(event.pointerId);
+    if (event.pointerType==='touch' && pointers.size===1 && allowPagePan()) {
+      pointers.get(event.pointerId).awaitDirection=true;
+    } else layer.setPointerCapture(event.pointerId);
   }
   function move(event) {
     const pointer=pointers.get(event.pointerId);
     if(!pointer || !scene) return;
     const other=[...pointers.entries()].find(([id])=>id!==event.pointerId)?.[1];
+    if (pointer.awaitDirection && !other) {
+      const dx=Math.abs(event.clientX-pointer.startX), dy=Math.abs(event.clientY-pointer.startY);
+      if (Math.max(dx,dy)<6) return;
+      pointer.moved=true;
+      if (dy>=dx) return; // Wait for native pointercancel without nudging the camera.
+      pointer.awaitDirection=false;
+    }
     if(other) {
+      pointer.awaitDirection=other.awaitDirection=false;
       pointer.moved=other.moved=true;
       const from=Math.hypot(pointer.x-other.x,pointer.y-other.y),to=Math.hypot(event.clientX-other.x,event.clientY-other.y);
       if(from>8 && to>8) scene.zoom(from/to);
@@ -679,9 +692,10 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
   }
   for(const type of ['contextmenu','selectstart','dragstart'])
     document.addEventListener(type,suppressSelection,{...options,capture:true});
-  // Pointer Events own these gestures. Cancel native touch handling at the
-  // start, before WebKit opens its loupe. Keep scroll panels and taps native.
+  // Only a single, unassisted canvas swipe may move the page. Keep the
+  // joystick, held buttons, pinch zoom and fishing gestures in the game.
   shell.addEventListener('touchstart',event=>{
+    if (event.touches.length===1 && layer.contains(event.target) && allowPagePan()) return;
     if(event.cancelable && event.target.closest('.harbor-scene,.voyage-stick,[data-helm],.fish-panel[data-phase=reel] [data-fish-action]'))
       event.preventDefault();
   },{...options,passive:false,capture:true});
