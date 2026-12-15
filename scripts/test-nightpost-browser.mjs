@@ -252,6 +252,7 @@ try {
   assert.equal(await balance(), '110');
   assert.equal(await evaluate('document.querySelector(".harbor").dataset.arrival'), 'missed');
   assert.match(await evaluate('document.querySelector(".harbor-receipt:not([hidden])").textContent'), /送错地点.*不扣邮票/);
+  await waitFor('document.querySelector(".harbor-receipt").hidden',3500);
   assert.equal(await evaluate('!!document.querySelector(".stamp-flight")'), false);
   await startDelivery('云驿');
   await waitFor('document.querySelector(".harbor").dataset.arrival === "traveling"');
@@ -277,6 +278,9 @@ try {
   })()`), 'correct delivery animates a stamp to the visible wallet');
   await waitFor('document.querySelector(".wallet").getAnimations().length > 0');
   await waitFor('!document.querySelector(".stamp-flight")');
+  await tap('[data-harbor-mode=swim]');
+  assert.ok(await evaluate('document.querySelector(".harbor-receipt").hidden && !document.querySelector(".job-arrived")'));
+  await tap('[data-harbor-mode=post]');
   await viewport(1280, 820);
   if (process.env.NIGHTPOST_REVIEW === '1') console.log(await browser.screenshot('harbor-desktop'));
   await viewport(390, 844);
@@ -371,6 +375,7 @@ try {
   assert.equal(await balance(), '60');
   await tap('[data-earn-stamps]');
   if (await evaluate('document.fullscreenEnabled')) await waitFor('document.fullscreenElement === document.documentElement');
+  await waitFor('document.querySelector(".harbor")?.dataset.activity==="post"',3500);
   assert.ok(await evaluate('!document.querySelector(".letter").hidden'));
   assert.equal((await stored()).pending.flipped.length,5);
   await tap('#island-menu');

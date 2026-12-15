@@ -3,15 +3,28 @@ const limit=(v,a,b)=>Math.max(a,Math.min(b,v));
 // Northward expansion preserves the launch channel along the southern docks.
 export const mainGround={x:0,z:-5.4,sx:13,sz:8.5,variant:3};
 export const fortGround={x:2.8,z:-14.4,sx:7.9,sz:5.8,variant:12};
-export const homesteadGround={x:26,z:25,sx:5.8,sz:4.7,variant:17};
+export const homesteadGround={x:26,z:21.35,sx:10.8,sz:9.2,variant:17};
 export const homesteadHouse={x:26,z:24.8};
-export const homesteadDock={x:26,z:32};
+export const homesteadDock={x:26,z:33.5};
+export const shrine={x:26,z:16.45};
+export const houseDoor={x:homesteadHouse.x,z:homesteadHouse.z+1.65};
 export const expeditionPoint={x:40,z:34};
 export const homesteadPlots={
   'plot-a':{x:23.9,z:25.1},'plot-b':{x:28.2,z:25.1},
   'plot-c':{x:23.9,z:27.2},'plot-d':{x:28.2,z:27.2},
 };
 export const homesteadNpc={first:{x:24.7,z:23.1},second:{x:27.5,z:23.0}};
+export const homeSites={house:houseDoor,...homesteadPlots,shrine};
+export function nearbySite(p){
+  let nearest=null,range=Infinity;
+  for(const [id,site] of Object.entries(homeSites)){
+    const d=Math.hypot(p.x-site.x,p.z-site.z);
+    if(d<range && d<=(id==='shrine'?3.1:id==='house'?1.62:1.38)){
+      nearest=id;range=d;
+    }
+  }
+  return nearest;
+}
 export const mountainPeaks=[[-16,-32,17,1.1],[7,-39,19,1.2],[22,-34,15,1.2]].flatMap(([rx,rz,height,size])=>
   Array.from({length:5},(_,p)=>({
     x:rx+(p-2)*2,y:-.7,z:rz+Math.sin(p)*1.5,
@@ -40,7 +53,17 @@ export function homesteadStep(s,dt,yaw,controls,houseStage=3) {
   const steer=controls.stickX||controls.steer,thrust=controls.thrust||controls.stickY||0;
   let [dx,dz]=screenMotion(steer,thrust,yaw);
   if(steer||thrust)s.target=null;
-  else if(s.target){dx=s.target[0]-s.x;dz=s.target[1]-s.z;if(Math.hypot(dx,dz)<.035)s.target=null;}
+  else if(s.target){
+    const [x,z]=homesteadPoint(...s.target,houseStage);
+    dx=x-s.x;dz=z-s.z;
+    if(Math.hypot(dx,dz)<.035)s.target=null;
+    // Slide along a tangent when a tap would send the walker through the house.
+    const a=s.x-homesteadHouse.x,b=s.z-homesteadHouse.z,r=Math.hypot(a,b);
+    if(houseStage && r<1.55 && a*dx+b*dz<0 && Math.abs(a*dz-b*dx)<1.18*Math.hypot(dx,dz)){
+      const side=a*dz-b*dx<0?-1:1;
+      dx=-side*b;dz=side*a;
+    }
+  }
   const length=Math.hypot(dx,dz);
   if(!length){[s.x,s.z]=homesteadPoint(s.x,s.z,houseStage);return;}
   const speed=s.target?1:Math.min(length,1),step=Math.min(length,Math.min(dt,.1)*2.65*speed)/length;
@@ -237,7 +260,7 @@ export function courtAction(state,index) {
 
 export const createFleet=()=>[
   {x:-7,z:8,h:1,route:[[-11,10],[-18,10],[-18,15],[-6,11]]},
-  {x:8,z:7,h:0,route:[[12,14],[22,14],[23,6],[23,-6],[21,-7],[21,6],[12,7]]},
+  {x:8,z:7,h:0,route:[[12,12],[22,8],[23,6],[23,-6],[21,-7],[21,6],[12,7]]},
   {x:-1,z:12,h:0,route:[[-2,17],[12,18],[9,13],[0,14]]},
   {x:0,z:6.3,h:0,player:true},
 ].map(v=>({...v,leg:0}));

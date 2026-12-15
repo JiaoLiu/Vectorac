@@ -2,6 +2,7 @@ import {
   ANIMAL_IDS, COMMISSION_IDS, CROP_IDS, FACILITY_IDS, FACILITY_STAGE, ITEM_IDS,
   NODE_IDS, PLOT_IDS, SOIL_IDS, TOOL_IDS, expeditionKind,
 } from './homestead-state.mjs';
+import { shrine } from './harbor-world.mjs';
 
 export { ANIMAL_IDS, FACILITY_STAGE, PLOT_IDS, SOIL_IDS };
 
@@ -30,10 +31,16 @@ export const TOOL_RECIPES = {
 export const RESOURCE_NODES = {
   'wood-a':{kind:'wood',name:'倒伏原木',x:22.7,z:25.8},
   'wood-b':{kind:'wood',name:'海岸枯木',x:25.0,z:28.3},
-  'stone-a':{kind:'stone',name:'露头岩层',x:29.1,z:24.6},
-  'stone-b':{kind:'stone',name:'滩边碎石',x:28.4,z:27.4},
+  'stone-a':{kind:'stone',name:'露头岩层',x:30.1,z:24.6},
+  'stone-b':{kind:'stone',name:'滩边碎石',x:29.8,z:26.6},
   'fiber-a':{kind:'fiber',name:'坚韧海草',x:23.0,z:22.7},
   'fiber-b':{kind:'fiber',name:'岛上亚麻',x:27.9,z:21.8},
+  'wood-c':{kind:'wood',name:'松林旧木',x:19.4,z:22.1},
+  'wood-d':{kind:'wood',name:'山谷杉木',x:22.2,z:18.1},
+  'stone-c':{kind:'stone',name:'东岭矿脉',x:32.8,z:20.5},
+  'stone-d':{kind:'stone',name:'古道石堆',x:29.5,z:17.4},
+  'fiber-c':{kind:'fiber',name:'风铃草',x:20.8,z:19.9},
+  'fiber-d':{kind:'fiber',name:'山脚芦苇',x:31.6,z:22.7},
 };
 export const CROPS = {
   turnip:{name:'星萝卜',duration:45_000,yield:3},
@@ -237,19 +244,29 @@ export function settleExpedition(state,runId,now) {
   }},state.stamps+definition.stamps);
 }
 
-export function createCombat(kind,toolLevel = 1,player = {x:0,z:0}) {
-  if (!['shark','reef'].includes(kind)) return null;
-  const reef = kind === 'reef', maxEnemyHp = reef ? 12 : 6;
+export function settleShrine(state,combat,now){
+  const home=state.homestead;
+  if(!validTime(now)||now<home.shrineReadyAt||combat?.kind!=='guardian'||
+     combat.result!=='victory'||combat.enemyHp!==0||combat.startedAt<home.shrineReadyAt)return null;
+  const inventory=grant(home,{crystal:1});
+  if(!inventory)return null;
+  return nextWith(state,{...home,inventory,shrineReadyAt:now+60000},state.stamps+30);
+}
+
+export function createCombat(kind,toolLevel = 1,player = {x:0,z:0},now=Date.now()) {
+  if (!['shark','reef','guardian'].includes(kind)) return null;
+  const land=kind==='guardian',maxEnemyHp = land?10:kind==='reef'?12:6;
   return {
     kind,toolLevel:Math.max(0,Math.min(3,toolLevel)),time:0,playerHp:4,maxPlayerHp:4,
-    enemyHp:maxEnemyHp,maxEnemyHp,enemyX:player.x,enemyZ:player.z-8,
+    enemyHp:maxEnemyHp,maxEnemyHp,enemyX:land?shrine.x:player.x,enemyZ:land?shrine.z:player.z-8,
+    startedAt:now,charged:false,lastDamage:0,
     phase:'chase',phaseTime:0,attackCooldown:0,dodgeCooldown:0,enemyCooldown:1,
     invulnerableUntil:0,result:null,
   };
 }
 
 // Runtime positions deliberately stay outside the save. The scene owns the real
-// boat and passes its coordinates here; only settlement reaches the main state.
+// boat or walker and passes its coordinates here; only settlement reaches the main state.
 export function stepCombat(combat,dt,input = {}) {
   if (!combat || combat.result) return [];
   const events = [], step = Math.max(0,Math.min(.05,dt));
@@ -260,6 +277,8 @@ export function stepCombat(combat,dt,input = {}) {
   const px = Number.isFinite(input.playerX) ? input.playerX : combat.enemyX;
   const pz = Number.isFinite(input.playerZ) ? input.playerZ : combat.enemyZ+1;
   const dx = px-combat.enemyX, dz = pz-combat.enemyZ, range = Math.hypot(dx,dz);
+  const land=combat.kind==='guardian';
+  const reach=land?3.2:combat.kind==='reef'?3.1:2.5;
 
   if (input.dodge && combat.dodgeCooldown <= 0) {
     combat.dodgeCooldown = 2.4;
@@ -267,9 +286,12 @@ export function stepCombat(combat,dt,input = {}) {
     events.push('dodge');
   }
   if (input.attack && combat.attackCooldown <= 0) {
-    combat.attackCooldown = combat.toolLevel ? .75 : 1;
-    if (range <= 6) {
-      combat.enemyHp = Math.max(0,combat.enemyHp-Math.max(1,combat.toolLevel));
+    combat.attackCooldown = land?.65:combat.toolLevel ? .75 : 1;
+    if (range <= (land?3.7:6)) {
+      combat.lastDamage=Math.max(1,combat.toolLevel)+(combat.charged?2:0);
+      combat.hitAt=combat.time;
+      combat.charged=false;
+      combat.enemyHp = Math.max(0,combat.enemyHp-combat.lastDamage);
       events.push('hit');
       if (!combat.enemyHp) { combat.result = 'victory'; events.push('victory'); return events; }
     } else events.push('miss');
@@ -277,11 +299,11 @@ export function stepCombat(combat,dt,input = {}) {
 
   const reef = combat.kind === 'reef';
   if (combat.phase === 'chase') {
-    if (range > 2.1 && range > 0) {
+    if (!land && range > 2.1) {
       const speed = reef ? 1.15 : 1.75, move = Math.min(range-2.1,speed*step);
       combat.enemyX += dx/range*move; combat.enemyZ += dz/range*move;
     }
-    if (range < (reef ? 3 : 2.4) && combat.enemyCooldown <= 0) {
+    if (range < (land?3.7:reef ? 3 : 2.4) && combat.enemyCooldown <= 0) {
       combat.phase = 'windup'; combat.phaseTime = reef ? 1.25 : .85;
       events.push('warning');
     }
@@ -289,10 +311,14 @@ export function stepCombat(combat,dt,input = {}) {
     combat.phaseTime -= step;
     if (combat.phaseTime <= 0) {
       if (combat.phase === 'windup') {
-        if (range < (reef ? 3.1 : 2.5) && combat.time >= combat.invulnerableUntil) {
+        if (range < reach && combat.time >= combat.invulnerableUntil) {
           combat.playerHp = Math.max(0,combat.playerHp-1); events.push('hurt');
           if (!combat.playerHp) { combat.result = 'defeat'; events.push('defeat'); return events; }
-        } else events.push('evaded');
+        } else {
+          combat.charged=true;
+          combat.attackCooldown=0;
+          events.push('evaded');
+        }
         combat.phase = 'recover'; combat.phaseTime = .6; combat.enemyCooldown = reef ? 1.8 : 1.35;
       } else { combat.phase = 'chase'; combat.phaseTime = 0; }
     }

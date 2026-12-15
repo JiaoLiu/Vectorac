@@ -48,7 +48,7 @@ if (!state.fish) {
 }
 const opensPeople = location.hash === '#people';
 let view = location.hash==='#island' ? 'jobs' : opensPeople ? 'album' : 'desk';
-let filter = opensPeople ? 'people' : 'all', albumRoute = 'all', wrong = '', busy = false;
+let filter = opensPeople ? 'people' : 'all', albumRoute = 'all', busy = false;
 let compactDesk = state.opened > 0, deskNotice = '', stampGuide = false, albumPage = 0;
 const ALBUM_PAGE_SIZE = 24;
 let harbor, delivery, rewardFx, homeRules, pendingHarborMode;
@@ -312,7 +312,7 @@ function jobPage() {
     </div>
     <aside class="letter" hidden aria-label="邮差的信袋"><button data-harbor-mode="roam" class="letter-close" aria-label="收起信袋">×</button>
       <p class="eyebrow">夜邮信袋 · ${state.deliveries} 封已送达</p><h2>${job.letter}</h2><p class="job-clue">${job.clue}</p>
-      <p class="job-note" role="status">${wrong || '点路面走动，点地名找收件人。'}</p>
+      <p class="job-note" role="status">点路面走动，点地名找收件人。</p>
       <button data-view="desk" data-scroll-pack ${state.stamps >= PRICE ? '' : 'hidden'}>邮票已够 · 去拆包 ↗</button>
     </aside>
   </section>`;
@@ -360,9 +360,10 @@ function render() {
     void import('./harbor-layout.mjs').then(({ mountHarbor }) => {
       if (view !== 'jobs' || !island.isConnected) return;
       const map = harbor = mountHarbor(island, {
+      sound:audio.play,
       getHomestead:()=>state.homestead,
       homeAction(name,...args){
-        const allowed=['gatherNode','buildHouse','placeFacility','craftTool','plantCrop','harvestCrop','feedHen','collectEgg','acceptRotation','completeCommission','beginExpedition','settleExpedition'];
+        const allowed=['gatherNode','buildHouse','placeFacility','craftTool','plantCrop','harvestCrop','feedHen','collectEgg','acceptRotation','completeCommission','beginExpedition','settleExpedition','settleShrine'];
         if(!homeRules||!allowed.includes(name))return null;
         const next=homeRules[name](state,...args);
         if(!next)return null;
@@ -494,7 +495,6 @@ async function sendLetter(destination) {
   }
   const next = deliver(state, destination);
   const amount = next ? next.stamps - state.stamps : 0;
-  wrong = next ? `投递送达 · +${amount} 邮票！` : `${destination}没有这位收件人。再看看信上的线索。`;
   if (next) {
     persist(next);
     const receipt = harbor.showReceipt(destination, 'delivered', '✓ 投递成功', '+' + amount + ' 邮票');
@@ -508,7 +508,7 @@ async function sendLetter(destination) {
   } else {
     harbor.showReceipt(destination, 'missed', '✕ 送错地点', '不扣邮票，请重选');
   }
-  note.textContent = wrong;
+  note.textContent = next ? `投递送达 · +${amount} 邮票！` : `${destination}没有这位收件人。再看看信上的线索。`;
   note.classList.toggle('job-arrived', Boolean(next));
 }
 

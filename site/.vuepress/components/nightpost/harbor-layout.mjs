@@ -1,5 +1,5 @@
 import { FISH_TENSION_WARNING, SHOAL_BONUS, castLine, fisheries, fishSpecies, hookFish, requiresRelease, stepFishing } from './harbor-activities.mjs';
-import { climates, courtStations, expeditionPoint, floorNames, fortGround, homesteadDock, homesteadGround, homesteadHouse, homesteadNpc, homesteadPlots, mainGround, nearRelic, northRoad, onGround, orchardRoad, reefFish, relics } from './harbor-world.mjs';
+import { climates, courtStations, floorNames, fortGround, homeSites, houseDoor, homesteadHouse, homesteadNpc, homesteadPlots, mainGround, nearbySite, nearRelic, northRoad, onGround, orchardRoad, reefFish, relics, shrine } from './harbor-world.mjs';
 import { sights, stops } from './harbor-markup.mjs';
 
 export const initial = [0, 3.6];
@@ -40,7 +40,7 @@ function harborPoint(points, fraction) {
   return [mix(x, nextX, step), mix(z, nextZ, step), Math.atan2(nextX - x, nextZ - z)];
 }
 
-export function mountHarbor(root, { getFish, caught, interact, getReef, collect, observe, crossGate, getHomestead, homeAction }) {
+export function mountHarbor(root, { getFish, caught, interact, getReef, collect, observe, crossGate, getHomestead, homeAction, sound }) {
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
   const pins=[...root.querySelectorAll('.harbor-pin')], start=root.querySelector('.harbor-start');
   const traveler=root.querySelector('.harbor-traveler'), tideText=root.querySelector('.harbor-tide span');
@@ -48,6 +48,8 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
   const landmarks=[...root.querySelectorAll('[data-sight]')], discovery=root.querySelector('.harbor-discovery');
   const layer=root.querySelector('.harbor-scene');
   const shell=root.closest('.jobs'), letter=shell.querySelector('.letter'), person=root.querySelector('.harbor-person');
+  const note=letter.querySelector('.job-note'),defaultNote=note.textContent;
+  let receiptTimer;
   const fishPanel=root.querySelector('.fish-panel'), fishButton=fishPanel.querySelector('[data-fish-action]');
   const fishHint=fishPanel.querySelector('p'), fishMeters=fishPanel.querySelector('.fish-meters');
   const tensionBar=fishMeters.querySelector('[role=meter]'), reelBar=fishMeters.querySelector('[role=progressbar]');
@@ -91,6 +93,110 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
   const homePanel=root.querySelector('.homestead-panel'),homeContent=homePanel.querySelector('[data-home-content]');
   const homePages=homePanel.querySelector('.home-pages'),homeToggle=voyage.querySelector('[data-home-toggle]');
   const quick=voyage.querySelector('[data-home-quick]');
+  const guide=voyage.querySelector('[data-home-guide]'),siteBar=root.querySelector('.site-action');
+  const siteAct=siteBar.querySelector('[data-site-act]');
+  let siteId=null,siteIndex=0,siteChoice,choiceCount=0,walkingToSite=false;
+  function walkToSite(id){
+    const p=homeSites[id];
+    walkingToSite=true;
+    gatherTarget=null;
+    scene.homestead.target=[p.x,p.z+(id==='shrine'?2:id==='house'?0:.75)];
+    hint.textContent=id==='shrine'?'沿石阶前往北境星阙':'正在走向工地';
+  }
+  function siteOptions(id,h,now){
+    const r=homeRules;
+    if(id==='shrine'){
+      const left=Math.ceil((h.shrineReadyAt-now)/1000);
+      return left>0?[{label:'守卫休眠',detail:left+' 秒后可挑战'}]:
+        [{label:'挑战星阙守卫',detail:'晶石 ×1 · 邮票 +30',start:true}];
+    }
+    if(id==='house'){
+      if(h.houseStage===3)return [];
+      return [{label:['建造地基','搭建主体','点亮新家'][h.houseStage],cost:r.HOUSE_COSTS[h.houseStage+1],action:'buildHouse'}];
+    }
+    const type=h.facilities[id]?.facilityId,choices=[];
+    if(!type){
+      for(const [key,f] of Object.entries(r.FACILITIES)){
+        if(h.houseStage>=r.FACILITY_STAGE[key]&&!facilityPlot(h,key))
+          choices.push({label:'建造'+f.name,cost:f.cost,action:'placeFacility',args:[id,key]});
+      }
+      if(!choices.length)choices.push({label:'前往主屋',detail:h.houseStage?'搭建主体解锁更多设施':'先建地基解锁设施',walk:'house'});
+    }else if(type==='workbench'){
+      for(const [key,name] of Object.entries(r.TOOL_NAMES)){
+        const level=h.tools[key]+1;
+        if(level<=3)choices.push({label:'制作'+level+'级'+name,cost:r.TOOL_RECIPES[key][level],action:'craftTool',args:[key]});
+      }
+    }else if(type==='farm'){
+      for(const soil of r.SOIL_IDS){
+        const crop=h.crops[soil],prefix=soil==='soil-a'?'甲畦 · ':'乙畦 · ';
+        if(!crop){
+          for(const [key,c] of Object.entries(r.CROPS))
+            choices.push({label:prefix+'种'+c.name,action:'plantCrop',args:[soil,key,now]});
+        }else{
+          const c=r.CROPS[crop.cropId],left=Math.ceil((crop.plantedAt+c.duration-now)/1000);
+          if(left<=0)choices.unshift({label:prefix+'收获'+c.name,action:'harvestCrop',args:[soil,now]});
+          else choices.push({label:prefix+c.name,detail:left+' 秒后成熟'});
+        }
+      }
+    }else if(type==='coop'){
+      for(const [i,hen] of r.ANIMAL_IDS.entries()){
+        const animal=h.animals[hen],label='母鸡 '+(i+1);
+        if(!animal)choices.push({label:'喂养'+label,cost:{wheat:1},action:'feedHen',args:[hen,now]});
+        else if(now>=animal.readyAt)choices.unshift({label:'收取鸡蛋',action:'collectEgg',args:[hen,now]});
+        else choices.push({label,detail:Math.ceil((animal.readyAt-now)/1000)+' 秒后下蛋'});
+      }
+    }
+    return choices;
+  }
+  function updateSite(){
+    const p=scene.homestead,id=nearbySite(p),h=getHomestead();
+    const busy=!homePanel.hidden||!routes.hidden||!skyPanel.hidden||!!combat;
+    guide.hidden=busy;
+    const toHouse=id==='shrine'||(h.houseStage<3&&id!=='house');
+    guide.value=toHouse?'house':'shrine';
+    const label=toHouse?'前往主屋':'北境 · 挑战守卫';
+    if(guide.textContent!==label)guide.textContent=label;
+    if(id!==siteId){siteId=id;siteIndex=0;}
+    if(!p.target&&walkingToSite){
+      walkingToSite=false;
+      hint.textContent=id==='shrine'?'进入石阵挑战 · 离开即可撤退':'点材料采集 · 靠近工地建造';
+    }
+    if(!id||busy||p.target){siteBar.hidden=true;return;}
+    const choices=siteOptions(id,h,Date.now());
+    choiceCount=choices.length;
+    if(!choiceCount){siteBar.hidden=true;return;}
+    const c=siteChoice=choices[siteIndex%choiceCount];
+    const missing=Object.entries(c.cost||{}).filter(([key,n])=>h.inventory[key]<n);
+    const short=missing.map(([key,n])=>homeRules.ITEM_NAMES[key]+(n-h.inventory[key])).join(' ');
+    c.need=missing[0]?.[0];
+    const detail=short?'缺 '+short+' · 寻找':c.detail||homeRules.materialText(c.cost);
+    siteBar.hidden=false;siteBar.dataset.site=id;
+    siteBar.firstElementChild.hidden=siteBar.lastElementChild.hidden=choiceCount<2;
+    siteAct.disabled=!(c.start||c.action||c.walk);
+    siteAct.toggleAttribute('data-missing',!!short);
+    if(siteAct.firstElementChild.textContent!==c.label)siteAct.firstElementChild.textContent=c.label;
+    if(siteAct.lastElementChild.textContent!==detail)siteAct.lastElementChild.textContent=detail;
+  }
+  function useSite(){
+    const c=siteChoice,p=scene.homestead;
+    if(siteBar.hidden||!c||siteId!==nearbySite(p)||combat)return;
+    if(c.walk)return walkToSite(c.walk);
+    if(c.start)return startGuardian();
+    if(c.need){
+      if(c.need==='crystal')return walkToSite('shrine');
+      if(c.need==='wheat'&&facilityPlot(getHomestead(),'farm'))return walkToSite(facilityPlot(getHomestead(),'farm'));
+      const h=getHomestead(),nodes=Object.entries(homeRules.RESOURCE_NODES).filter(([id,n])=>
+        n.kind===c.need&&(h.nodes[id]?.respawnAt||0)<=Date.now());
+      const distance=n=>Math.hypot(n.x-p.x,n.z-p.z);
+      nodes.sort((a,b)=>distance(a[1])-distance(b[1]));
+      if(nodes.length)visitResource(nodes[0][0]);
+      else hint.textContent=({wheat:'先建农田种灯麦',moonShard:'去外海远征挑战雾礁兽',sharkTooth:'出海挑战裂鳍鲨'})[c.need]||'资源正在再生，稍后再来';
+      return;
+    }
+    if(c.action&&applyHome(c.action,c.args||[],c.label+'完成')){
+      siteIndex=0;siteBar.hidden=true;siteChoice=null;
+    }
+  }
   let gatherTarget=null;
   function openHome(open) {
     homePanel.hidden=!open;
@@ -128,6 +234,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     }
   }
   function visitResource(id){
+    walkingToSite=false;
     const n=homeRules.RESOURCE_NODES[id];
     openHome(false);
     if(approach(n.x,n.z)){scene.homestead.target=null;gatherTarget=null;gather(id);}
@@ -224,13 +331,19 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
       openHome(homePanel.hidden);return true;
     }
     if(button===quick){visitResource(quick.value);return true;}
+    if(button===guide){walkToSite(guide.value);return true;}
+    if(button===siteAct){useSite();return true;}
+    if(button.dataset.siteShift&&choiceCount){
+      siteIndex=(siteIndex+choiceCount+Number(button.dataset.siteShift))%choiceCount;
+      updateSite();return true;
+    }
     if(button.dataset.homeTab){homeTab=button.dataset.homeTab;homePages.scrollTop=0;renderHome();return true;}
     const h=getHomestead(),r=homeRules,now=Date.now();
     if(button.dataset.gather){
       visitResource(button.dataset.gather);return true;
     }
     if(button.hasAttribute('data-build-house')){
-      if(!approach(homesteadHouse.x,homesteadHouse.z+1.65,.7))return true;
+      if(!approach(houseDoor.x,houseDoor.z,.7))return true;
       applyHome('buildHouse',[],'房屋建设推进了一个阶段！');return true;
     }
     if(button.dataset.plot){selectedPlot=button.dataset.plot;renderHome();return true;}
@@ -318,6 +431,32 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     scene.expeditionState(combatKind,combat,true);
     readyAt=Date.now()+3000;
   }
+  function startGuardian(){
+    const h=getHomestead();
+    if(h.shrineReadyAt>Date.now()||nearbySite(scene.homestead)!=='shrine')return;
+    clearEncounter();
+    combatKind='guardian';
+    combat=homeRules.createCombat(combatKind,Math.max(h.tools.pick,h.tools.axe));
+    attack.hidden=dodge.hidden=expeditionPad.hidden=false;
+    attack.disabled=dodge.disabled=false;salvageButton.hidden=true;
+    engaged=true;expeditionLast=performance.now();
+    scene.expeditionState(combatKind,combat);
+    hint.textContent='红圈收尾时闪避 · 反击伤害 +2';
+  }
+  function updateGuardian(now){
+    const p=scene.homestead;
+    if(Math.hypot(p.x-shrine.x,p.z-shrine.z)>5){
+      clearEncounter();title.textContent='我的岛屿';hint.textContent='已离开星阙，可随时回来挑战';return;
+    }
+    fightStep(p,Math.max(0,(now-expeditionLast)/1000));
+    expeditionLast=now;
+    if(!combat.result)return;
+    const win=combat.result==='victory';
+    const reward=win&&homeAction('settleShrine',combat,Date.now());
+    title.textContent='我的岛屿';
+    hint.textContent=reward?'守卫已平息 · 晶石 +1 · 邮票 +30':'挑战结束 · 可以再次挑战';
+    clearEncounter();
+  }
   function updateExpedition(now){
     if(!scene||!homeRules)return;
     const ship=scene.sailing(),time=Date.now();
@@ -353,26 +492,36 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
       return;
     }
     if(!engaged&&attackQueued)engage();
-    const events=engaged?homeRules.stepCombat(combat,dt,{playerX:ship.x,playerZ:ship.z,attack:attackQueued,dodge:dodgeQueued}):[];
-    attackQueued=dodgeQueued=false;
-    if(events.includes('warning'))hint.textContent=combatKind==='reef'?'雾礁兽蓄力，快闪避！':'鲨鱼冲撞，快闪避！';
-    if(events.includes('hurt'))hint.textContent='船体受损！红圈收尾时闪避';
-    if(events.includes('evaded'))hint.textContent='成功避开！';
-    if(events.includes('miss'))hint.textContent='靠近到 6 米内再攻击';
-    if(events.includes('hit')&&combat.phase!=='windup')hint.textContent='命中！ −'+Math.max(1,combat.toolLevel);
-    if(ship.blocked)hint.textContent='前方受阻，请转向或倒船';
-    const name=homeRules.EXPEDITIONS[combatKind].name;
-    title.textContent=engaged?`${name} ${combat.enemyHp}/${combat.maxEnemyHp} · 船 ${combat.playerHp}/4`:`发现${name} · ${distance.toFixed(1)} 米`;
-    attack.disabled=combat.attackCooldown>0;dodge.disabled=!engaged||combat.dodgeCooldown>0;
+    fightStep(ship,dt);
     if(combat.result==='victory')finishExpedition();
     if(combat.result==='defeat'){
       marker.hidden=attack.hidden=dodge.hidden=true;retryButton.hidden=false;
       hint.textContent='船体受损，材料已保留。可重新挑战。';
     }
   }
+  function fightStep(ship,dt){
+    const land=combatKind==='guardian';
+    const events=engaged?homeRules.stepCombat(combat,dt,{playerX:ship.x,playerZ:ship.z,attack:attackQueued,dodge:dodgeQueued}):[];
+    attackQueued=dodgeQueued=false;
+    if(events.includes('hit'))sound('impact');
+    if(events.includes('dodge'))sound('flip');
+    if(events.includes('warning'))hint.textContent='蓄力中，红圈收尾时闪避！';
+    if(events.includes('hurt')){sound('obsidian');hint.textContent='受损 −1 · 闪避成功可反击';}
+    if(events.includes('evaded'))hint.textContent='避开了！下一击伤害 +2';
+    if(events.includes('miss'))hint.textContent='距离太远，再靠近一些';
+    if(events.includes('hit')&&combat.phase!=='windup')hint.textContent='命中！ −'+combat.lastDamage;
+    if(ship.blocked)hint.textContent='前方受阻，请转向或倒船';
+    const name=land?'星阙守卫':homeRules.EXPEDITIONS[combatKind].name;
+    const distance=Math.hypot(ship.x-combat.enemyX,ship.z-combat.enemyZ);
+    title.textContent=engaged?`${name} ${combat.enemyHp}/${combat.maxEnemyHp} · ${land?'体力':'船'} ${combat.playerHp}/4`:`发现${name} · ${distance.toFixed(1)} 米`;
+    const label=combat.charged?'反击 +2':'攻击';
+    if(attack.textContent!==label)attack.textContent=label;
+    attack.disabled=combat.attackCooldown>0;dodge.disabled=!engaged||combat.dodgeCooldown>0;
+  }
   function positionTarget(){
     if(!combatKind||expeditionSettled||combat?.result)return;
-    const [x,y]=coord(combat?.enemyX??loot.x,combat?.kind==='reef'?1.8:1.15,combat?.enemyZ??loot.z);
+    const land=combatKind==='guardian';
+    const [x,y]=coord(combat?.enemyX??loot.x,land?2.65:combat?.kind==='reef'?1.8:1.15,combat?.enemyZ??loot.z);
     const top=voyage.querySelector('.voyage-info').getBoundingClientRect().bottom-root.getBoundingClientRect().top;
     marker.hidden=false;
     marker.style.left=Math.min(root.clientWidth-46,Math.max(46,x))+'px';
@@ -380,7 +529,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     marker.toggleAttribute('data-warning',combat?.phase==='windup');
     marker.style.setProperty('--hp',combat?combat.enemyHp/combat.maxEnemyHp:salvageProgress/1.6);
     const label=marker.querySelector('span');
-    const text=combat?.phase==='windup'?'闪避！':homeRules.EXPEDITIONS[combatKind].name;
+    const text=combat?.phase==='windup'?'闪避！':land?'星阙守卫':homeRules.EXPEDITIONS[combatKind].name;
     if(label.textContent!==text)label.textContent=text;
   }
   function reefStatus(){
@@ -450,7 +599,16 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     receipt.style.left=Math.max(half,Math.min(root.clientWidth-half,x))+'px';
     receipt.style.top=Math.max(129,Math.min(root.clientHeight-receipt.offsetHeight-80,y+17))+'px';
   }
+  function clearReceipt(){
+    clearTimeout(receiptTimer);
+    receipt.hidden=true;receiptPin=null;
+    delete root.dataset.arrival;
+    pins.forEach(pin=>pin.classList.remove('selected'));
+    note.textContent=defaultNote;note.classList.remove('job-arrived');
+  }
   function showReceipt(route, kind, title, detail) {
+    clearTimeout(receiptTimer);
+    if(kind!=='traveling')receiptTimer=setTimeout(clearReceipt,2000);
     receiptPin=pins.find(pin=>pin.dataset.destination===route);
     receipt.hidden=!receiptPin;
     if(!receiptPin) return receipt;
@@ -497,7 +655,10 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     if(scene&&getHomestead)scene.syncHomestead(getHomestead());
     if(sailing())updateExpedition(now);
     if(activity==='homestead' && scene && homeRules){
-      updateGather();
+      if(combat)updateGuardian(now);
+      if(combat)quick.hidden=true;
+      else updateGather();
+      updateSite();
       if(homeDirty){renderHome();homePaint=now;}
       else if(!homePanel.hidden && now-homePaint>=250){refreshHome(Date.now());homePaint=now;}
     }
@@ -505,7 +666,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     if(scene && phase!==scene.seaState) { phase=scene.seaState;tideText.textContent=phase; }
     if(scene && activity==='swim')reefStatus();
     if(activity==='court' && station>=0) use.disabled=!scene?.atStation(station);
-    if(sailing() && scene)positionTarget();
+    if(scene && (sailing()||combat))positionTarget();
     const [x,y]=coord(current[0],.94,current[1]);
     traveler.style.left=x+'px'; traveler.style.top=y+'px';
   }
@@ -520,7 +681,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
   }
   function visibility() {
     cancelAnimationFrame(frame); frame=0;
-    if(document.hidden) { settle(false);walking=null;root.removeAttribute('data-walking'); if(cast) resetFish('这一竿已收起。'); return; }
+    if(document.hidden) { clearReceipt();settle(false);walking=null;root.removeAttribute('data-walking'); if(cast) resetFish('这一竿已收起。'); return; }
     from=performance.now()-elapsed*1000;
     upgrade(); locate(); schedule();
   }
@@ -543,6 +704,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
   }
   function mode(next,site='swim') {
     if(flight && next!==activity) return;
+    if(!flight&&next!==activity)clearReceipt();
     if(activity!==next) { person.hidden=true;recipient=null;walking=null;root.removeAttribute('data-walking'); }
     if(activity==='fish' && next!=='fish') {
       resetFish();fishBook.hidden=true;
@@ -558,6 +720,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     station=-1;use.hidden=true;
     voyage.hidden=!['court','sail','swim','homestead','expedition'].includes(next);
     openHome(false);homeToggle.hidden=next!=='homestead';quick.hidden=true;gatherTarget=null;
+    siteBar.hidden=guide.hidden=true;siteId=null;walkingToSite=false;
     expeditionPad.hidden=true;
     if(!voyage.hidden){
       title.textContent=next==='swim'?'珊瑚湾 · 浮潜':next==='sail'?'海上邮路 · 自由驾驶':next==='homestead'?'我的岛屿 · 采集与建设':next==='expedition'?'外海远征 · 正在准备':'潮汐堡 · 公会大厅';
@@ -571,7 +734,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
         b.textContent=next==='swim'||next==='homestead'?(key==='left'?'←':'→'):(key==='left'?'↶':'↷');
         b.setAttribute('aria-label',label+(next==='swim'?'游':next==='homestead'?'走':'舵'));
       }
-      hint.textContent=next==='court'?'点地板走动，或选择地点走过去。':next==='homestead'?'点资源采集 · 点地面走动':'点水面前往，或按住控件掌舵。';
+      hint.textContent=next==='court'?'点地板走动，或选择地点走过去。':next==='homestead'?'点材料采集 · 靠近工地建造':'点水面前往，或按住控件掌舵。';
     }
     root.dataset.activity=next;
     letter.hidden=next!=='post';
@@ -597,6 +760,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
   function select(route) {
     if(!scene) { mode('post'); return true; }
     if(flight || activity==='fish') return false;
+    clearReceipt();
     const index=stops.findIndex(s=>s.route===route);
     if(index<0) return false;
     const stop=stops[index];
@@ -734,7 +898,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     if(activity==='court' && button===use && station>=0 && scene.atStation(station)){
       hint.textContent=interact(station);draw(performance.now());return;
     }
-    if(sailing()&&button.dataset.combat){
+    if(button.dataset.combat){
       if(combat&&!combat.result){if(button.dataset.combat==='attack')attackQueued=true;else dodgeQueued=true;}
       return;
     }
@@ -823,13 +987,21 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     pointers.delete(event.pointerId);
     if(!scene || !pointer || pointer.moved || event.timeStamp-pointer.start>500 || event.type!=='pointerup' || activity==='fish') return;
     const rect=layer.getBoundingClientRect(),x=event.clientX-rect.x,y=event.clientY-rect.y;
-    if(activity==='homestead' && homeRules){
+    if(combat&&!combat.result){
+      const [u,v]=scene.project(combat.enemyX,combatKind==='guardian'?1.6:.45,combat.enemyZ);
+      if(Math.hypot(u-x,v-y)<45){attackQueued=true;return;}
+    }
+    if(activity==='homestead' && homeRules&&!combat){
       gatherTarget=null;
       const nodes=getHomestead().nodes;
       for(const [id,n] of Object.entries(homeRules.RESOURCE_NODES)){
         if((nodes[id]?.respawnAt||0)>Date.now())continue;
         const [u,v]=scene.project(n.x,.84,n.z);
         if(Math.hypot(u-x,v-y)<26){visitResource(id);return;}
+      }
+      for(const [id,site] of Object.entries({...homeSites,house:homesteadHouse})){
+        const [u,v]=scene.project(site.x,id==='shrine'?1.6:.77,site.z);
+        if(Math.hypot(u-x,v-y)<27){walkToSite(id);return;}
       }
     }
     const hit=scene.inspect(x,y,elapsed);
@@ -912,7 +1084,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     if(held.delete(e.pointerId))drive();
   },options);
   document.addEventListener('keydown',e=>{
-    if(sailing()&&combat&&!combat.result&&(e.key===' '||e.key==='Shift')&&!e.repeat){
+    if(combat&&!combat.result&&(e.key===' '||e.key==='Shift')&&!e.repeat){
       e.preventDefault();if(e.key===' ')attackQueued=true;else dodgeQueued=true;return;
     }
     if(!['sail','swim','homestead','expedition'].includes(activity) || !keyMap[e.key] || e.target.matches('select,input'))return;
@@ -1046,6 +1218,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     },
     dispose() {
       if(closed) return;
+      clearReceipt();
       cancelAnimationFrame(fishFrame);
       closed=true;makeScene=null;events.abort();settle(false);clearInterval(clockRefresh);cancelAnimationFrame(frame);resize.disconnect();intersection.disconnect();
       document.removeEventListener('visibilitychange',visibility);motion.removeEventListener('change',visibility);

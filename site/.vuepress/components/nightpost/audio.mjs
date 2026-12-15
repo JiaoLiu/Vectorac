@@ -88,6 +88,7 @@ export function createAudio(initiallyOn = true, musicOn = false) {
     own(source);
   }
   const cues = {
+    impact: t => { tone(380,t,.16,.12,810); noise(750,t+.17,.18,.14); tone(143,t+.17,.22,.18,65); },
     land: t => { noise(500, t, .11, .32); tone(128, t, .19, .18, 59); },
     drag: t => noise(2600, t, .055, .10),
     tear: t => { noise(2900, t, .27, .6); noise(3900, t + .09, .19, .17); tone(205, t + .14, .13, .12, 68); },

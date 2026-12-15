@@ -3,7 +3,7 @@ export const TOOL_IDS = ['axe','pick','harpoon'];
 export const PLOT_IDS = ['plot-a','plot-b','plot-c','plot-d'];
 export const FACILITY_IDS = ['workbench','farm','coop','lantern'];
 export const FACILITY_STAGE = {workbench:1,farm:1,coop:2,lantern:2};
-export const NODE_IDS = ['wood-a','wood-b','stone-a','stone-b','fiber-a','fiber-b'];
+export const NODE_IDS = ['wood-a','wood-b','stone-a','stone-b','fiber-a','fiber-b','wood-c','wood-d','stone-c','stone-d','fiber-c','fiber-d'];
 export const SOIL_IDS = ['soil-a','soil-b'];
 export const CROP_IDS = ['turnip','wheat'];
 export const ANIMAL_IDS = ['hen-a','hen-b'];
@@ -24,7 +24,7 @@ export function initialHomestead() {
     houseStage: 0,
     inventory: Object.fromEntries(ITEM_IDS.map(id => [id, 0])),
     tools: {axe:0,pick:0,harpoon:0},
-    facilities: {}, nodes: {}, lastGatherAt: 0,
+    facilities: {}, nodes: {}, lastGatherAt: 0, shrineReadyAt: 0,
     crops: {}, animals: {},
     commissions: {offers:{},completed:{},rotation:0},
     expedition: {nextRunId:1,active:null,cooldownUntil:0},
@@ -51,6 +51,7 @@ export function sanitizeHomestead(value) {
     if (respawnAt) clean.nodes[id] = {respawnAt};
   }
   clean.lastGatherAt = time(source.lastGatherAt);
+  clean.shrineReadyAt = time(source.shrineReadyAt);
 
   if (usedFacilities.has('farm')) for (const id of SOIL_IDS) {
     const crop = source.crops?.[id];

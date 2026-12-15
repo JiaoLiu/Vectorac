@@ -60,7 +60,7 @@ export function harborMarkup() {
     </div>
     <div class="voyage-stick" aria-hidden="true"><i></i></div>
     <aside class="voyage-panel" hidden>
-      <div class="voyage-info"><b data-world-title></b><p data-world-hint></p></div>
+      <div class="voyage-info"><b data-world-title></b><p data-world-hint></p><button data-home-guide hidden></button></div>
       <div data-reef-pad hidden><button data-dive>自动下潜</button><button data-relic hidden></button></div>
       <div data-sail-pad><button data-helm="left" aria-label="左舵">↶</button><button data-helm="go">前进</button><button data-helm="back">倒船</button><button data-helm="right" aria-label="右舵">↷</button></div>
       <div data-court-pad>
@@ -73,6 +73,11 @@ export function harborMarkup() {
       <button data-harbor-mode="roam">返回全岛</button>
     </aside>
     <div class="sea-target" hidden aria-hidden="true"><span></span><i></i></div>
+    <div class="site-action" hidden>
+      <button data-site-shift="-1" aria-label="上一项">‹</button>
+      <button data-site-act><strong></strong><small></small></button>
+      <button data-site-shift="1" aria-label="下一项">›</button>
+    </div>
     <aside class="homestead-panel" id="home-book" hidden aria-label="家园手册">
       <header><strong>家园手册</strong><button data-home-close aria-label="关闭家园手册">×</button></header>
       <nav aria-label="家园功能">${[['inventory','采集'],['build','建造'],['craft','制作'],['farm','农场'],['orders','委托']].map(([id,label])=>`<button data-home-tab="${id}">${label}</button>`).join('')}</nav>

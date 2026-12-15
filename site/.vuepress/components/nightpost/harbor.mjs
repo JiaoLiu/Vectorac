@@ -4,7 +4,7 @@ import { initial, paths } from './harbor-layout.mjs';
 import { stops } from './harbor-markup.mjs';
 import { makeWater } from './harbor-water.mjs';
 import { makeReef, makeWaterline } from './harbor-reef.mjs';
-import { bedDepth, depthStep, diveSites, homesteadStep, setHour, swimPoint, swimStep, weatherAt } from './harbor-world.mjs';
+import { bedDepth, depthStep, diveSites, homesteadStep, setHour, shrine, swimPoint, swimStep, weatherAt } from './harbor-world.mjs';
 import { createWildlife } from './harbor-wildlife.mjs';
 import { fisheries, fishSpecies } from './harbor-activities.mjs';
 import { fishMesh } from './harbor-models.mjs';
@@ -200,6 +200,47 @@ export function makeScene(root) {
     coasts.push(waterlineCoast(peak.geometry,peak.matrix.elements));
   }
   makeGround(homesteadGround,.66);
+  // The northern court and the two resource trails share the town's static batches.
+  const courtGate=group(scene,shrine.x,.68,shrine.z);
+  const paving=mat(0xc3ac82),granite=mat(0x526579),vermilion=mat(0x984637);
+  cyl(courtGate,granite,0,.03,0,2.42,2.5,.09,12);
+  cyl(courtGate,ochre,0,.085,0,1.93,1.96,.04,12);
+  cyl(courtGate,jade,0,.11,0,1.82,1.84,.04,12);
+  for(let i=0;i<12;i++){
+    const a=i*Math.PI/6;
+    box(courtGate,lit,1.68*Math.sin(a),.14,1.68*Math.cos(a),.12,.02,.12).rotation.y=a+.78;
+  }
+  const arch=group(courtGate,0,0,-1.55);
+  for(const side of [-1,1]){
+    box(arch,vermilion,side*1.45,1.75,0,.28,3.5,.28);
+    box(arch,granite,side*1.45,.22,0,.55,.44,.55);
+    lantern(arch,side*2,2.65,.42,2);
+    pavilion(courtGate,side*3.1,.01,-.64,1.15,redRoof,true);
+    for(let i=0;i<8;i++){
+      const peak=geom(scene,new T.DodecahedronGeometry(1,0),i%2?granite:mat(0x567775),
+        26+side*(4.65+i*.64),.35,16.2+i*.64);
+      peak.scale.set(1.32,1.2+(i*7%5)*.69,1.1);peak.rotation.y=i;
+    }
+    for(let i=0;i<27;i++){
+      const a=(i*.061-.8),r=.79+.075*Math.sin(i*2.4);
+      pine(scene,26+side*Math.cos(a)*10.6*r,.65,21.6+Math.sin(a)*9*r,.86+(i%5)*.32);
+    }
+    for(let i=0;i<12;i++){
+      const z=19.1+i*.73;
+      box(scene,paving,26+side*(1.38+.16*Math.sin(i)),.686,z,.73,.024,.62).rotation.y=Math.sin(i)*.15;
+      if(i%3===0){
+        const x=26+side*1.92;
+        box(scene,timber,x,1.04,z,.064,.78,.064);
+        lantern(scene,x,1.47,z,1.18);
+      }
+    }
+  }
+  box(arch,vermilion,0,3.15,0,4.85,.27,.34);
+  box(arch,ochre,0,2.66,0,3.76,.14,.23);
+  roof(arch,3.3,5.8,2.01,.78,blueRoof);
+  roof(arch,4.05,3.38,1.49,.72,jade);
+  box(arch,lit,0,2.94,.22,.6,.6,.1).rotation.z=.785;
+  glow(arch,0,2.94,.4,2.8,0xffcb78,.8);
   const sea=makeWater(coasts);scene.add(sea.mesh);
   // Lower bailey with a gatehouse, flanking halls and an avenue up to the keep.
   for(const side of [-1,1]){
@@ -459,6 +500,7 @@ export function makeScene(root) {
   // Distant banks are rendered in one batch with the rest of the static scenery.
   for(let i=0;i<9;i++){
     const a=i*2.399, x=Math.cos(a)*37,z=Math.sin(a)*36;
+    if(Math.hypot(x-homesteadGround.x,z-homesteadGround.z)<15)continue;
     for(let j=0;j<4;j++) {
       const cloud=geom(scene,new T.IcosahedronGeometry(1,1),mat(0xf6ead7),x+j*1.12,6.7+i%3+(j%2)*.39,z);
       cloud.scale.set(1.7+j%2,.62+(j%3)*.21,1.03);
@@ -715,7 +757,7 @@ export function makeScene(root) {
     if(homeWalk.active){
       captain.x=homesteadDock.x;captain.z=homesteadDock.z+1.4;captain.h=0;
       Object.assign(homeWalk,{x:26,z:28.55,h:0,target:null});
-      goal=[.12,.53,homesteadGround.x,homesteadGround.z,.37];pose=[...goal];camDirty=true;
+      goal=[.04,.61,homeWalk.x,homeWalk.z,.44];pose=[...goal];camDirty=true;
     } else if(exploring){
       captain.x=expeditionPoint.x;captain.z=expeditionPoint.z;captain.h=Math.PI;
       goal=[captain.h+Math.PI,.50,captain.x,captain.z,.56];pose=[...goal];camDirty=true;
@@ -848,8 +890,9 @@ export function makeScene(root) {
       goal[2]=homeWalk.x;goal[3]=homeWalk.z;
     }
     if(homeData)homeModels.sync(homeData,Date.now());
+    const fight=expeditionView.combat;
     homeModels.update(time,dt,{activity:helm.active?'expedition':homeWalk.active?'homestead':'roam',
-      ...expeditionView,captain,tide});
+      ...expeditionView,captain:homeWalk.active?homeWalk:captain,tide,immediate});
     leader.person.visible=!swim.active;
     diver.visible=swim.active;
     if(swim.active) {
@@ -949,14 +992,20 @@ export function makeScene(root) {
       } else h.body.rotation.x=0;
     });
     const [x,z] = position;
+    const dodgeTime=fight?fight.invulnerableUntil-fight.time:0;
+    const dodgeMotion=!immediate&&dodgeTime>0?Math.sin(dodgeTime/.65*Math.PI):0;
+    const strike=!immediate&&fight?.lastDamage?Math.max(0,1-(fight.time-fight.hitAt)/.33):0;
+    leader.body.rotation.set(-strike*.4,0,dodgeMotion*.55);
     const onLanding=z< -3.4 ? .79 : z<1.25 && Math.abs(x)>2 ? .81 : .66;
     if(helm.active) {
       const craft=boats.at(-1);
+      craft.rotation.z+=dodgeMotion*.38;
       if(leader.person.parent!==craft)craft.add(leader.person);
       stand(leader,.06,.33,-.68,0);
     } else if(homeWalk.active) {
       if(leader.person.parent!==scene)scene.add(leader.person);
-      stand(leader,homeWalk.x,.67,homeWalk.z,homeWalk.h,Math.sin(time*11)*(homeWalk.target||helm.thrust||helm.stickX||helm.stickY?1:0));
+      const facing=fight?Math.atan2(fight.enemyX-homeWalk.x,fight.enemyZ-homeWalk.z):homeWalk.h;
+      stand(leader,homeWalk.x,.7+dodgeMotion*.38,homeWalk.z,facing,Math.sin(time*11)*(homeWalk.target||helm.thrust||helm.stickX||helm.stickY?1:0));
     } else {
       if(leader.person.parent!==scene)scene.add(leader.person);
       stand(leader,x,onLanding,z,heading,traveling?Math.sin(time*17):0);

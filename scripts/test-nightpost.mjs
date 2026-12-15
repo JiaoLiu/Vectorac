@@ -11,6 +11,7 @@ import { climates,collectRelic,observeFish,reefFish,relics,setHour,swimStep,weat
 import { bedDepth,depthStep,diveLimit,diveSites,gates,passGate,swimPoint } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
 import { makeWater,waveField } from '../site/.vuepress/components/nightpost/harbor-water.mjs';
 import * as home from '../site/.vuepress/components/nightpost/homestead-rules.mjs';
+import { houseDoor,nearbySite,shrine } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
 import { initialHomestead,sanitizeHomestead } from '../site/.vuepress/components/nightpost/homestead-state.mjs';
 
 const mountainCoasts=mountainPeaks.map(m=>{
@@ -293,6 +294,40 @@ test('homestead resources, plots and residents stand on the walkable island',()=
   Object.assign(walker,{x:homesteadHouse.x,z:homesteadHouse.z,target:null});
   homesteadStep(walker,.05,0,{});
   assert.ok(Math.hypot(walker.x-homesteadHouse.x,walker.z-homesteadHouse.z)>=1.17999);
+});
+test('walk from the house to the northern court and back without crossing the completed house',()=>{
+  const walker={...houseDoor};
+  assert.equal(nearbySite(walker),'house');
+  for(const [site,target] of [['shrine',[shrine.x,shrine.z+2]],['house',[houseDoor.x,houseDoor.z]],['plot-a',[23.9,25.85]]]){
+    walker.target=target;
+    for(let i=0;i<140&&walker.target;i++){
+      homesteadStep(walker,.05,0,{},3);
+      assert.ok(Math.hypot(walker.x-homesteadHouse.x,walker.z-homesteadHouse.z)>=1.17999);
+    }
+    assert.equal(walker.target,null);
+    assert.equal(nearbySite(walker),site);
+  }
+  assert.equal(nearbySite({x:26,z:21}),null);
+});
+test('a guardian counter consumes one charge and cannot grant a second reward or settle a voyage',()=>{
+  const state=home.beginExpedition(initialState(),1000);
+  const g=home.createCombat('guardian',1,shrine,2000);
+  assert.equal(home.settleShrine(state,g,2000),null);
+  const position={playerX:shrine.x,playerZ:shrine.z+2};
+  g.phase='windup';g.phaseTime=.01;
+  assert.ok(home.stepCombat(g,.05,{...position,dodge:true}).includes('evaded'));
+  home.stepCombat(g,.05,{...position,attack:true});
+  assert.equal(g.lastDamage,3);
+  for(let i=0;i<200&&!g.result;i++)home.stepCombat(g,.05,{...position,attack:true});
+  assert.equal(g.lastDamage,1);
+  assert.equal(g.result,'victory');
+  const win=home.settleShrine(state,g,9000);
+  assert.equal(win.homestead.inventory.crystal,1);
+  assert.equal(win.stamps,state.stamps+30);
+  assert.equal(home.settleShrine(win,g,9100),null);
+  assert.equal(home.settleShrine(win,g,90000),null);
+  assert.deepEqual(win.homestead.expedition,state.homestead.expedition);
+  assert.equal(loadState(JSON.stringify(win)).homestead.shrineReadyAt,69000);
 });
 test('the homestead dock and expedition water remain reachable by the postal boat',()=>{
   const coasts=gameCoasts();

@@ -1,11 +1,8 @@
 import { CROPS, RESOURCE_NODES } from './homestead-rules.mjs';
 import { PLOT_IDS, SOIL_IDS } from './homestead-state.mjs';
+import { homesteadHouse, homesteadPlots as PLOTS, shrine } from './harbor-world.mjs';
 
 const GROUND=.66;
-const PLOTS={
-  'plot-a':{x:23.9,z:25.1},'plot-b':{x:28.2,z:25.1},
-  'plot-c':{x:23.9,z:27.2},'plot-d':{x:28.2,z:27.2},
-};
 
 // Dynamic homestead meshes are created after the harbor's static batching pass.
 export function createHomesteadScene({T,scene,group,box,geom,cyl,mat,glow,pavilion,roof,lantern,courier,stand}) {
@@ -13,7 +10,16 @@ export function createHomesteadScene({T,scene,group,box,geom,cyl,mat,glow,pavili
   const stone=mat(0x849294),plaster=mat(0xd0b58a),leaf=mat(0x5e9b65);
   const roofMat=mat(0x315f6b),dark=mat(0x193b45),gold=mat(0xe2b968);
 
-  const house=group(root,26,GROUND,24.8),stages=[];
+  const house=group(root,homesteadHouse.x,GROUND,homesteadHouse.z),stages=[];
+  for(const side of [-1,1]){
+    box(house,gold,side,.04,0,.045,.04,1.5);
+    box(house,gold,0,.04,side*.75,2,.04,.045);
+  }
+  const plan=group(house,0,.67,0);
+  box(plan,mat(0xffbb51,.9),0,0,0,.4,.34,.05);
+  box(plan,dark,0,-.05,.034,.11,.24,.04);
+  for(const side of [-1,1])box(plan,gold,side*.14,.2,0,.43,.085,.09).rotation.z=-side*.67;
+  glow(plan,0,0,.05,1.75,0xffce89,.55);
   for(let i=0;i<4;i++){stages.push(group(house,0,0,0));}
   for(const x of [-1,1])for(const z of [-.75,.75]){
     box(stages[0],stone,x,.035,z,.17,.07,.17);
@@ -158,7 +164,27 @@ export function createHomesteadScene({T,scene,group,box,geom,cyl,mat,glow,pavili
   const warningRing=geom(expedition,new T.RingGeometry(.75,.9,48),warningMaterial,0,.055,0);warningRing.rotation.x=-Math.PI/2;
   const warningGlow=glow(expedition,0,.5,0,3,0xff916d,.6),hitGlow=glow(expedition,0,.55,0,2.5,0xffffff,0);
 
+  const guardian=group(root,shrine.x,1.6,shrine.z),jade=mat(0x277d80),light=mat(0x7bffec,.94);
+  geom(guardian,new T.IcosahedronGeometry(.68,0),jade,0,0,0);
+  box(guardian,gold,0,0,.53,.44,.44,.08).rotation.z=.785;
+  box(guardian,light,0,0,.59,.31,.31,.08).rotation.z=.785;
+  glow(guardian,0,0,.69,1.6,0x73ffda,.8);
+  const arms=[];
+  for(const side of [-1,1]){
+    const arm=group(guardian,side*.79,.12,0);arms.push(arm);
+    geom(arm,new T.DodecahedronGeometry(.38),stone,0,0,0);
+    cyl(arm,gold,0,-.23,0,.34,.28,.09,8);
+    box(arm,jade,0,-.55,.13,.42,.46,.45);
+    box(guardian,light,side*.18,.64,.39,.2,.065,.05).rotation.z=side*.27;
+    cyl(guardian,gold,side*.4,.94,0,0,.14,.54,5).rotation.z=-side*.45;
+  }
+  box(guardian,dark,0,.62,0,.83,.5,.7);
+  roof(guardian,.82,1.24,.97,.36,roofMat);
+  const trail=Array.from({length:8},(_,i)=>glow(scene,0,0,0,1.1-i*.1,0x86ffe5,.93));
+  const burst=Array.from({length:10},()=>geom(scene,new T.OctahedronGeometry(.095),light,0,0,0));
+  const shield=geom(scene,new T.TorusGeometry(.72,.045,5,32),light,0,0,0);
   let activity='roam',houseStage=0,lastContext={},lastCombat=null,lastEnemyHp=0,flashUntil=-1;
+  let sleeping=false,shot=null;
   function applyVisibility(){
     const combat=lastContext.combat,active=activity==='expedition'&&combat&&!combat.result;
     shark.visible=!!active&&combat.kind==='shark';reef.visible=!!active&&combat.kind==='reef';
@@ -169,6 +195,8 @@ export function createHomesteadScene({T,scene,group,box,geom,cyl,mat,glow,pavili
   }
   function sync(home,now=Date.now()){
     houseStage=home.houseStage;
+    sleeping=home.shrineReadyAt>now;
+    plan.visible=!houseStage;
     for(let i=0;i<4;i++)stages[i].visible=i===houseStage;
     for(const model of Object.values(facilities))model.visible=false;
     let hasFarm=false,hasCoop=false;
@@ -190,6 +218,11 @@ export function createHomesteadScene({T,scene,group,box,geom,cyl,mat,glow,pavili
   function update(time,dt,context={}){
     lastContext=context;if(context.activity)activity=context.activity;applyVisibility();
     if(activity==='homestead'){
+      plan.position.y=.75+Math.sin(time*2)*.09;
+      guardian.visible=!sleeping;
+      guardian.position.y=1.69+.1*Math.sin(time*2);
+      guardian.rotation.y=Math.atan2(context.captain.x-shrine.x,context.captain.z-shrine.z);
+      arms.forEach((arm,i)=>arm.rotation.x=context.combat?.phase==='windup'?2.2:.2*Math.sin(time*3+i));
       const u=(Math.sin(time*.42)+1)/2,direction=Math.cos(time*.42)>0?Math.PI/2:-Math.PI/2;
       stand(residents[0],24.7+u*.65,GROUND,23.1,direction,Math.sin(time*7)*.4);
       stand(residents[1],27.5,GROUND,23.0,-.35,Math.sin(time*2)*.04);
@@ -203,31 +236,64 @@ export function createHomesteadScene({T,scene,group,box,geom,cyl,mat,glow,pavili
       salvage.rotation.y+=dt*.16;salvageGlow.material.opacity=.4+.15*Math.sin(time*2);
     }
     const combat=context.combat;
-    if(!combat){lastCombat=null;return;}
-    if(combat!==lastCombat){lastCombat=combat;lastEnemyHp=combat.enemyHp;flashUntil=-1;}
-    if(Number.isFinite(combat.enemyHp)&&combat.enemyHp<lastEnemyHp)flashUntil=time+.18;
+    if(combat!==lastCombat){
+      lastCombat=combat;lastEnemyHp=combat?.maxEnemyHp;flashUntil=-1;
+      if(shot?.activity!==activity||combat)shot=null;
+    }
+    if(combat&&combat.enemyHp<lastEnemyHp){
+      flashUntil=time+.4;
+      const land=combat.kind==='guardian';
+      shot={activity,time,x:context.captain.x,z:context.captain.z,y:land?1.34:1.2,
+        tx:combat.enemyX,tz:combat.enemyZ,ty:land?1.7:.62};
+    }
+    const age=shot?time-shot.time:1;
+    if(age>=.58||context.immediate||activity!==shot?.activity)shot=null;
+    for(const [i,part] of trail.entries()){
+      const t=(age-i*.014)/.19;
+      part.visible=!!shot&&t>=0&&t<1;
+      if(part.visible)part.position.set(shot.x+(shot.tx-shot.x)*t,
+        shot.y+(shot.ty-shot.y)*t+.64*Math.sin(Math.PI*t),shot.z+(shot.tz-shot.z)*t);
+    }
+    for(const [i,part] of burst.entries()){
+      const t=(age-.19)/.39,a=i*2.4;
+      part.visible=!!shot&&t>=0&&t<1;
+      if(!part.visible)continue;
+      part.scale.setScalar(1-t);
+      part.position.set(shot.tx+Math.cos(a)*t*1.3,shot.ty+Math.sin(t*Math.PI)*.82,shot.tz+Math.sin(a)*t*1.3);
+    }
+    shield.visible=!!combat&&combat.time<combat.invulnerableUntil;
+    if(shield.visible){
+      shield.position.set(context.captain.x,combat.kind==='guardian'?1.2:.62,context.captain.z);
+      shield.rotation.x=Math.PI*.5;shield.scale.setScalar(1.2+combat.invulnerableUntil-combat.time);
+    }
+    if(!combat)return;
     lastEnemyHp=combat.enemyHp;
-    const active=activity==='expedition'&&!combat.result,model=combat.kind==='reef'?reef:shark;
+    const land=combat.kind==='guardian';
+    const active=(land?activity==='homestead':activity==='expedition')&&!combat.result,model=land?guardian:combat.kind==='reef'?reef:shark;
     if(!active)return;
     const captain=context.captain||{x:combat.enemyX,z:combat.enemyZ+1};
-    const water=context.tide(combat.enemyX,combat.enemyZ);
-    model.position.set(combat.enemyX,water+.06+Math.sin(time*2.3)*.04,combat.enemyZ);
+    const water=land?.77:context.tide(combat.enemyX,combat.enemyZ);
+    if(!land)model.position.set(combat.enemyX,water+.06+Math.sin(time*2.3)*.04,combat.enemyZ);
     model.rotation.y=Math.atan2(captain.x-combat.enemyX,captain.z-combat.enemyZ);
     sharkTail.rotation.y=Math.sin(time*7)*.43;
     flippers.forEach((f,i)=>{f.rotation.z=Math.sin(time*3+i)*.12;});
     const winding=combat.phase==='windup',duration=combat.kind==='reef'?1.25:.85;
     const progress=winding?Math.max(0,Math.min(1,1-combat.phaseTime/duration)):0;
+    if(!context.immediate){
+      const surge=combat.phase==='recover'?Math.sin(combat.phaseTime/.6*Math.PI):0;
+      model.translateZ(surge*.68-progress*.23);
+    }
     tentacles.forEach((t,i)=>{const slam=combat.phase==='recover'?Math.sin((1-combat.phaseTime/.6)*Math.PI):0;t.rotation.x=Math.sin(time*3+i)*.1-progress*.65+slam*.9;});
     reefCore.material.opacity=.5+.2*Math.sin(time*3);
     warningRing.visible=warningGlow.visible=winding;
     if(winding){
-      warningRing.position.set(combat.enemyX,water+.10,combat.enemyZ);warningRing.scale.setScalar(.8+progress*2.25);
+      warningRing.position.set(combat.enemyX,water+.10,combat.enemyZ);warningRing.scale.setScalar(.8+progress*(land?2.76:2.25));
       warningMaterial.color.set(combat.kind==='reef'?0xb48cff:0xff8a5c);warningMaterial.opacity=.3+.45*progress;
       warningGlow.position.set(combat.enemyX,water+.55,combat.enemyZ);warningGlow.material.color.set(combat.kind==='reef'?0xc5a1ff:0xff916d);
       warningGlow.scale.set(2.2+progress*1.4,2.2+progress*1.4,1);
     }
     hitGlow.visible=time<flashUntil;hitGlow.position.set(combat.enemyX,water+.6,combat.enemyZ);
-    hitGlow.material.opacity=Math.max(0,(flashUntil-time)/.18)*.8;
+    hitGlow.material.opacity=Math.min(.85,Math.max(0,(flashUntil-time)/.22));
   }
   function setActivity(next){activity=next;applyVisibility();}
   return {sync,update,setActivity};
