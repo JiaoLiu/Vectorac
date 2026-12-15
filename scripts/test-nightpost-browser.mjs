@@ -507,7 +507,13 @@ try {
   const html = await readFile('build/site/games/nightpost/index.html', 'utf8');
   const entry = html.match(/src="\.\/(app-[^"]+\.js)"/)[1];
   const bundledApp = await readFile('build/site/games/nightpost/' + entry, 'utf8');
-  const chunk = bundledApp.match(/import\("\.\/(harbor-[^"]+\.js)"\)/)[1];
+  const chunks = [...bundledApp.matchAll(/import\("\.\/(harbor-[^"]+\.js)"\)/g)].map(match => match[1]);
+  let chunk;
+  for (const candidate of chunks) {
+    const source = await readFile('build/site/games/nightpost/' + candidate, 'utf8');
+    if (source.includes('makeScene')) { chunk = candidate; break; }
+  }
+  assert.ok(chunk, 'the 3D scene chunk is independently lazy-loaded');
   await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: noWebGL });
   await send('Network.enable');
   await send('Network.setCacheDisabled', { cacheDisabled: true });

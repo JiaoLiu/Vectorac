@@ -355,7 +355,7 @@ body[data-nightpost-view=jobs] {overscroll-behavior:none;}
 .voyage-panel [data-helm] {min-width:45px;touch-action:none;user-select:none;-webkit-user-select:none;}
 .voyage-panel [data-interact]:not([hidden]) {background:#ebbb66;}
 .voyage-panel [data-interact]:disabled {opacity:.6;}
-.jobs .harbor:is([data-activity=court],[data-activity=sail],[data-activity=swim]) :is(.harbor-pin,.harbor-sights,.harbor-start,.harbor-docks,.harbor-traveler,.harbor-tide,[data-camera=home],[data-camera=pier],[data-camera=offshore]) {display:none;}
+.jobs .harbor:is([data-activity=court],[data-activity=sail],[data-activity=swim],[data-activity=homestead],[data-activity=expedition]) :is(.harbor-pin,.harbor-sights,.harbor-start,.harbor-docks,.harbor-traveler,.harbor-tide,[data-camera=home],[data-camera=pier],[data-camera=offshore]) {display:none;}
 .jobs .harbor [hidden] {display:none!important;}
 .jobs .harbor-camera [data-sky-toggle] {padding-inline:9px;color:#b9f1e9;white-space:nowrap;font-variant-numeric:tabular-nums;}
 .sky-panel:not([hidden]) {position:absolute;z-index:15;bottom:calc(69px + env(safe-area-inset-bottom));left:max(12px,env(safe-area-inset-left));background:#102f36f5;color:#ffdda8;border:1px solid #e6c18585;padding:12px;border-radius:12px;display:grid;gap:10px;grid-template-columns:1fr 1fr;font-size:13px;}
@@ -452,13 +452,13 @@ body[data-nightpost-view=jobs] {overscroll-behavior:none;}
 }
 .voyage-stick {display:none;}
 @media (any-pointer:coarse), (max-width:960px) {
-  .jobs .harbor:is([data-activity=swim],[data-activity=sail]) {
+  .jobs .harbor:is([data-activity=swim],[data-activity=sail],[data-activity=homestead],[data-activity=expedition]) {
     --pad-bottom:calc(max(12px,env(safe-area-inset-bottom)) + 62px);
     --pad-right:max(14px,env(safe-area-inset-right));
     --stick:clamp(102px,30vmin,138px);
     --info-top:calc(158px + env(safe-area-inset-top));
   }
-  .harbor:is([data-activity=swim],[data-activity=sail]) .voyage-stick {
+  .harbor:is([data-activity=swim],[data-activity=sail],[data-activity=homestead],[data-activity=expedition]) .voyage-stick {
     position:absolute;z-index:9;bottom:var(--pad-bottom);left:max(18px,env(safe-area-inset-left));
     width:var(--stick);aspect-ratio:1;display:grid;place-items:center;touch-action:none;
     background:radial-gradient(circle,#103035b8 28%,#173a4166 30% 58%,#10303580 59%);
@@ -471,17 +471,17 @@ body[data-nightpost-view=jobs] {overscroll-behavior:none;}
     background:radial-gradient(circle at 40% 26%,#fff4cf,#efc485 80%);border:2px solid #ffedc7;
     box-shadow:0 3px 10px #001c31aa,inset 0 0 0 4px #99704233;transition:transform .12s ease-out;}
   .voyage-stick[data-active] i {transition:none;background:#98f5de;}
-  .jobs .harbor:is([data-activity=swim],[data-activity=sail]) .voyage-panel:not([hidden]) {
+  .jobs .harbor:is([data-activity=swim],[data-activity=sail],[data-activity=homestead],[data-activity=expedition]) .voyage-panel:not([hidden]) {
     width:auto;bottom:var(--pad-bottom);right:var(--pad-right);padding:0;max-height:none;
     display:flex;align-items:center;gap:6px;justify-content:flex-end;flex-direction:row;
     background:none;border:none;overflow:visible;pointer-events:none;padding-bottom:70px;
   }
-  .harbor:is([data-activity=swim],[data-activity=sail]) .voyage-info {
+  .harbor:is([data-activity=swim],[data-activity=sail],[data-activity=homestead],[data-activity=expedition]) .voyage-info {
     position:fixed;top:var(--info-top);left:50%;transform:translateX(-50%);text-align:center;
     background:#102f36b8;border-radius:12px;padding:4px 10px;color:#fff1ce;
     font:12px/1.45 system-ui;width:max-content;max-width:86vw;font-variant-numeric:tabular-nums;
   }
-  .jobs .harbor:is([data-activity=swim],[data-activity=sail]) .voyage-panel button {
+  .jobs .harbor:is([data-activity=swim],[data-activity=sail],[data-activity=homestead],[data-activity=expedition]) .voyage-panel button {
     pointer-events:auto;font-size:12px;background:#102f36db;color:#ffedcd;
     border:1px solid #f2d7a4a1;border-radius:20px;padding:0 8px;white-space:nowrap;
   }
@@ -506,11 +506,11 @@ body[data-nightpost-view=jobs] {overscroll-behavior:none;}
   .jobs .harbor[data-activity=swim] .voyage-stick {bottom:calc(var(--pad-bottom) + 133px);}
 }
 @media (orientation:landscape) and (max-height:510px) {
-  .jobs .harbor:is([data-activity=swim],[data-activity=sail]) {
+  .jobs .harbor:is([data-activity=swim],[data-activity=sail],[data-activity=homestead],[data-activity=expedition]) {
     --pad-bottom:calc(max(10px,env(safe-area-inset-bottom)) + 56px);
     --info-top:calc(55px + env(safe-area-inset-top));
   }
-  .harbor:is([data-activity=swim],[data-activity=sail]) .voyage-info {left:57%;max-width:37vw;}
+  .harbor:is([data-activity=swim],[data-activity=sail],[data-activity=homestead],[data-activity=expedition]) .voyage-info {left:57%;max-width:37vw;}
 }
 .harbor-receipt {
   position: absolute; z-index: 4; transform: translateX(-50%); pointer-events: none;
@@ -820,15 +820,15 @@ body[data-island-compact] > #post-office {
   max-height: calc(100dvh - var(--island-top) - 58px - env(safe-area-inset-bottom));
 }
 [data-island-compact] .jobs .letter { top: calc(var(--island-top) + 50px); }
-[data-island-compact] .jobs .harbor:is([data-activity=swim],[data-activity=sail]) {
+[data-island-compact] .jobs .harbor:is([data-activity=swim],[data-activity=sail],[data-activity=homestead],[data-activity=expedition]) {
   --info-top: var(--island-top);
 }
-[data-island-compact] .harbor:is([data-activity=swim],[data-activity=sail]) .voyage-info {
+[data-island-compact] .harbor:is([data-activity=swim],[data-activity=sail],[data-activity=homestead],[data-activity=expedition]) .voyage-info {
   left: calc(50% + 43px + (var(--island-left) - var(--island-right)) / 2);
   max-width: calc(100vw - var(--island-left) - var(--island-right) - 372px);
 }
 @media (max-width: 650px) {
-  [data-island-compact] .harbor:is([data-activity=swim],[data-activity=sail]) .voyage-info {
+  [data-island-compact] .harbor:is([data-activity=swim],[data-activity=sail],[data-activity=homestead],[data-activity=expedition]) .voyage-info {
     left: 50%; top: calc(var(--island-top) + 48px); max-width: 64vw;
   }
 }
@@ -838,4 +838,70 @@ body[data-island-compact] > #post-office {
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+}
+
+.homestead-panel:not([hidden]) {
+  position:absolute;z-index:16;left:max(12px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));
+  display:flex;flex-direction:column;width:min(368px,calc(100% - 24px));max-height:min(560px,calc(100% - 175px - env(safe-area-inset-bottom)));
+  padding:8px 12px;border:1px solid #e2c387;border-radius:16px;background:#fff5e2;color:#27474a;
+  box-shadow:0 12px 32px #071c3659;font:14px/1.45 system-ui;
+}
+.home-pages {overflow:auto;overscroll-behavior:contain;touch-action:pan-y;}
+.homestead-panel header {display:flex;align-items:center;justify-content:space-between;font-size:17px;}
+.homestead-panel button[data-home-close] {width:44px;font:26px/1 system-ui;background:transparent;color:#27474a;}
+.homestead-panel [data-home-summary]>b {font-size:15px;color:#713f31;}
+.homestead-panel [data-home-summary]>div {display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin:6px 0;}
+.homestead-panel [data-home-summary] span {padding:3px 5px;border-radius:5px;background:#e5d6b9;font-size:11px;}
+.homestead-panel nav {display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding:3px 0 7px;}
+.homestead-panel button {min-height:44px;padding:6px 8px;border:0;border-radius:7px;background:#315b5b;color:#fff0d1;font:600 12px system-ui;}
+.homestead-panel button[aria-pressed=true] {background:#a85540;}
+.homestead-panel button:disabled {opacity:.48;}
+.homestead-panel nav button {padding-inline:0;font-size:14px;}
+.homestead-panel [data-home-content]>section {padding:7px 0;border-top:1px solid #d4bd91;}
+.homestead-panel [data-home-content] p {margin:5px 0;}
+.homestead-panel [data-home-content] section>button {width:100%;margin-top:4px;}
+.home-nodes {list-style:none;margin:0;padding:0;}
+.home-nodes li {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid #ddc9a4;}
+.home-nodes li>span {display:grid;}
+.home-nodes small {color:#6b7164;}
+.home-nodes button {flex:0 0 66px;}
+.home-tools,.home-plots {display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:6px 0;}
+.home-plots {grid-template-columns:repeat(2,1fr);}
+.home-tools span {text-align:center;padding:5px;background:#e6d8ba;border-radius:5px;}
+.voyage-panel [data-expedition-pad]:not([hidden]) {display:grid;grid-template-columns:1fr 1fr;gap:5px;}
+.voyage-panel [data-expedition-pad] [data-combat=attack] {background:#a74e3d;color:#fff1d7;}
+.voyage-panel [data-expedition-pad] [data-combat=dodge],.voyage-panel [data-salvage] {background:#69cbbb;color:#153b3d;touch-action:none;}
+.voyage-panel [data-salvage],.voyage-panel [data-expedition-retry] {grid-column:1/-1;}
+.sea-target {
+  position:absolute;z-index:3;pointer-events:none;transform:translate(-50%,-100%);
+  border-radius:8px;padding:4px 8px;background:#112f3de6;color:#fff3d9;
+  font:600 12px/1.4 system-ui;text-align:center;box-shadow:0 2px 8px #0622394f;
+}
+.sea-target::after {content:'';position:absolute;top:100%;left:calc(50% - 5px);border:5px solid transparent;border-top-color:#112f3d;}
+.sea-target i {display:block;background:#946456;height:4px;margin-top:3px;border-radius:4px;overflow:hidden;}
+.sea-target i::after {content:'';display:block;height:100%;background:#ffc362;transform:scaleX(var(--hp));transform-origin:left;}
+.sea-target[data-warning] {background:#ad3528;box-shadow:0 0 12px #ff9058;}
+@media (max-height:360px), (max-width:350px) {
+  .sea-target:not([data-warning]) {padding:3px 6px;width:50px;}
+  .sea-target:not([data-warning]) span {display:none;}
+  .sea-target i {margin-top:0;}
+}
+.jobs .harbor[data-activity] .voyage-panel button:is([data-home-quick],[data-combat=attack],[data-salvage]) {color:#162c33;background:#ffc274;font-weight:700;}
+.jobs .harbor[data-activity] .voyage-panel button:is([data-home-toggle],[data-combat=dodge]) {background:#19635f;color:#fff7db;}
+@media (any-pointer:coarse), (max-width:960px) {
+  .jobs .harbor:is([data-activity=homestead],[data-activity=sail],[data-activity=expedition]) .voyage-panel {
+    flex-wrap:wrap;max-width:calc(100vw - var(--stick) - 30px - var(--pad-right) - env(safe-area-inset-left));
+  }
+  .jobs .harbor .voyage-panel :is([data-combat],[data-home-toggle],[data-home-quick]) {min-width:52px;}
+  .jobs .harbor .voyage-panel [data-expedition-pad] {pointer-events:auto;}
+}
+@media (orientation:landscape) and (max-height:510px) {
+  .homestead-panel:not([hidden]) {max-height:calc(100% - 72px - env(safe-area-inset-bottom) - env(safe-area-inset-top));}
+  .homestead-panel header {min-height:44px;}
+}
+@media (max-width:350px) and (orientation:portrait) {
+  body[data-nightpost-view=jobs] .brand {font-size:14px;gap:4px;}
+  body[data-nightpost-view=jobs] .wallet span {display:none;}
+  body[data-nightpost-view=jobs] .tools button {padding-inline:2px;}
+  .homestead-panel:not([hidden]) {left:8px;width:calc(100% - 16px);padding:8px;}
 }

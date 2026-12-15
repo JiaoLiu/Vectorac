@@ -1,89 +1,6 @@
 import { FISH_TENSION_WARNING, SHOAL_BONUS, castLine, fisheries, fishSpecies, hookFish, requiresRelease, stepFishing } from './harbor-activities.mjs';
-import { climates, courtStations, floorNames, fortGround, mainGround, nearRelic, northRoad, onGround, orchardRoad, reefFish, relics } from './harbor-world.mjs';
-
-export const stops = [
-  { route: '灯市', icon: '灯', x: -5.1, z: -.7, y: 1.35, color: '#ffc785', resident:'猫掌柜', voice:'夜市还开着。你找的是哪封信的主人？' },
-  { route: '云驿', icon: '云', x: 0, z: -4.3, y: 2.35, color: '#a4cff4', resident:'守驿人·阿霁', voice:'风铃刚响了三声，下一班云船就要靠岸。' },
-  { route: '归潮', icon: '潮', x: 5.15, z: -.05, y: 1.22, color: '#85e2d2', resident:'灯塔领航人', voice:'潮水正在转向。要带信上船，就交给我吧。' },
-];
-
-const sights = [
-  { key: 'market', x: -4.1, y: 1.09, z: .85, name: '不熄的夜市', note: '这排灯笼彻夜不熄，好让晚归的船看得见家。' },
-  { key: 'cloud', x: 1.5, y: 1.25, z: -3.65, name: '云驿风铃', note: '云伯用三声铃报风向；今晚第三声，从海上来。' },
-  { key: 'beacon', x: 4.3, y: 1.18, z: 1.1, name: '归潮航灯', note: '灯塔转过来之前，领航人用水里的灯影辨别方向。' },
-];
-
-export function harborMarkup() {
-  const fallback = `<svg class="harbor-chart" viewBox="0 0 700 360" preserveAspectRatio="none" aria-hidden="true">
-    <defs><pattern id="chart-wave" width="45" height="26" patternUnits="userSpaceOnUse"><path d="M4 12q8-5 16 0t16 0" fill="none" stroke="#4d8c94" stroke-opacity=".45"/></pattern></defs>
-    <rect width="700" height="360" fill="url(#chart-wave)"/>
-    <path d="M0 38Q120 98 225 25T455 47T700 19M0 305Q120 258 232 326T470 318T700 282" fill="none" stroke="#739e9f" stroke-opacity=".23"/>
-    <path d="M345 300V106m0 127L142 237l-1-65m204 61 214 4 11-52" fill="none" stroke="#deb67a" stroke-width="3" stroke-dasharray="3 9" stroke-linecap="round"/>
-    <path d="m40 164 45-44 92-6 48 45-25 53-80 11-72-24zm216-73 42-60 101 1 51 59-29 49-105 3zm221 82 64-44 78 7 50 42-37 52-103-6z" fill="#182f35" stroke="#578e93" stroke-width="2"/>
-    <path d="M83 166h106m94-72h132m85 90h146" stroke="#b8905e" stroke-opacity=".55"/>
-    <path d="m95 154 19-19 19 19m28 1 14-15 14 15m125-57 30-27 30 27m179 68 7-31 7 31 6-3m-18 3h16" fill="none" stroke="#f0c987" stroke-width="2"/>
-    <circle cx="345" cy="300" r="5" fill="#f6d39c"/>
-  </svg>`;
-  return `<div class="harbor" data-map="chart" aria-label="山海夜港投递地图">
-    ${fallback}<div class="harbor-scene" aria-hidden="true"></div>
-    <span class="harbor-tide" aria-hidden="true">◌ <span>潮水起伏</span></span>
-    ${stops.map((s, i) => `<button class="harbor-pin harbor-pin-${i}" data-destination="${s.route}" style="--pin:${s.color}" aria-label="投递到${s.route}"><i></i><span>${s.icon}</span><b>${s.route}</b></button>`).join('')}
-    <div class="harbor-sights" aria-label="探索地标">${sights.map(s => `<button data-sight="${s.key}" aria-label="发现${s.name}" title="${s.name}">✧</button>`).join('')}</div>
-    <div class="harbor-camera" role="group" aria-label="夜港镜头">
-      <button data-camera="home" aria-label="回到全岛视角">全岛</button>
-      <button data-camera="pier" aria-label="巡游码头">巡港</button>
-      <button data-camera="offshore" aria-label="自由浏览外海，拖动平移">外海</button>
-      <button data-camera="sun" aria-label="切换白天与夜晚" aria-pressed="false">☀ 白天</button>
-      <button data-camera="near" aria-label="拉近岛屿">＋</button>
-      <button data-camera="far" aria-label="拉远岛屿">−</button>
-      <button data-sky-toggle aria-expanded="false" aria-label="设置时间、天气与海况">当地时间</button>
-    </div>
-    <aside class="sky-panel" hidden>
-      <label>预览全天 <input type="range" data-hour min="0" max="1439" aria-label="预览全天时间"></label>
-      <div class="weather-choices" role="group" aria-label="天气">${['自动',...climates].map((name,i)=>`<button data-weather="${i-1}" aria-pressed="${!i}">${name}</button>`).join('')}</div>
-      <div class="weather-choices sea-options" role="group" aria-label="海况">海况${['自动','静海','微浪','涌浪','风浪'].map((name,i)=>`<button data-sea="${[-1,0,.35,1.05,1.94][i]}" aria-pressed="${!i}">${name}</button>`).join('')}</div>
-      <div class="weather-choices sea-options" role="group" aria-label="风吹向">吹向${['自动','东','南','西','北'].map((name,i)=>`<button data-wind="${i?(i-1)*90:-1}" aria-pressed="${!i}">${name}</button>`).join('')}</div>
-      <button data-now>回到当地时间</button>
-    </aside>
-    <div class="harbor-docks" aria-label="飞往地标">${stops.map(s=>`<button data-harbor-site="${s.route}">${s.route}</button>`).join('')}</div>
-    <div class="harbor-atlas">
-      <button data-atlas-toggle aria-expanded="false" aria-controls="island-routes"><span>航海图</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-      <aside id="island-routes" aria-label="航海图" hidden>
-        <b>巡航与登岛</b>
-        <button data-route="atlas">群岛总览</button><button data-route="sail">驾驶邮船</button>
-        <button data-route="fort">眺望潮汐堡</button><button data-route="court">进入潮汐堡</button>
-        <b>潜水点</b>
-        <button data-route="swim">珊瑚湾</button><button data-route="wreck">沉船湾</button><button data-route="ruins">深海遗迹</button>
-        <b>渔场</b>${fisheries.map(f=>`<button data-route="${f.id}">${f.name}</button>`).join('')}
-      </aside>
-    </div>
-    <div class="voyage-stick" aria-hidden="true"><i></i></div>
-    <aside class="voyage-panel" hidden>
-      <div class="voyage-info"><b data-world-title></b><p data-world-hint></p></div>
-      <div data-reef-pad hidden><button data-dive>自动下潜</button><button data-relic hidden></button></div>
-      <div data-sail-pad><button data-helm="left" aria-label="左舵">↶</button><button data-helm="go">前进</button><button data-helm="back">倒船</button><button data-helm="right" aria-label="右舵">↷</button></div>
-      <div data-court-pad>
-        <div class="floor-picker">${floorNames.map((name,i)=>`<button data-floor="${i}" aria-label="${i+1}楼${name}">${i+1}F</button>`).join('')}</div>
-        ${courtStations.map((s,i)=>`<button data-station="${i}">${s.name}</button>`).join('')}<button data-interact hidden>互动</button>
-      </div>
-      <button data-harbor-mode="roam">返回全岛</button>
-    </aside>
-    <div class="depth-pad" hidden><button data-helm="rise" aria-label="按住上浮">↑ 上浮</button><output aria-live="off"></output><button data-helm="sink" aria-label="按住下潜">↓ 下潜</button></div>
-    <p class="harbor-discovery" hidden role="status"></p>
-    <aside class="harbor-person" hidden><strong></strong><p></p><button data-handover="true">把信交给他</button><button data-harbor-close>返回</button></aside>
-    <aside class="fish-panel" hidden aria-label="归潮钓鱼">
-      <button class="fish-close" data-harbor-mode="roam" aria-label="退出钓鱼">×</button>
-      <strong><span class="fish-port"></span>垂钓 <small></small></strong><p role="status"></p>
-      <div class="fish-meters" hidden data-danger="false">
-        <span>收线进度 <b class="fish-percent" aria-hidden="true">0%</b></span><div class="fish-gauge" role="progressbar" aria-label="收线进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
-        <span>鱼线张力</span><div class="fish-gauge" role="meter" aria-label="鱼线张力" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
-      </div>
-      <button data-fish-action>抛竿</button><button data-fish-book aria-expanded="false">鱼册</button><ul hidden></ul>
-    </aside>
-    <div class="harbor-receipt" aria-hidden="true" hidden><strong></strong><span></span></div>
-    <span class="harbor-traveler" aria-hidden="true"></span><span class="harbor-start" aria-hidden="true">夜邮栈桥</span>
-  </div>`;
-}
+import { climates, courtStations, expeditionPoint, floorNames, fortGround, homesteadDock, homesteadGround, homesteadHouse, homesteadNpc, homesteadPlots, mainGround, nearRelic, northRoad, onGround, orchardRoad, reefFish, relics } from './harbor-world.mjs';
+import { sights, stops } from './harbor-markup.mjs';
 
 export const initial = [0, 3.6];
 export const paths = [
@@ -123,7 +40,7 @@ function harborPoint(points, fraction) {
   return [mix(x, nextX, step), mix(z, nextZ, step), Math.atan2(nextX - x, nextZ - z)];
 }
 
-export function mountHarbor(root, { getFish, caught, interact, getReef, collect, observe, crossGate }) {
+export function mountHarbor(root, { getFish, caught, interact, getReef, collect, observe, crossGate, getHomestead, homeAction }) {
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
   const pins=[...root.querySelectorAll('.harbor-pin')], start=root.querySelector('.harbor-start');
   const traveler=root.querySelector('.harbor-traveler'), tideText=root.querySelector('.harbor-tide span');
@@ -145,6 +62,9 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
   let current=initial, heading=Math.PI, phase, onScreen=true, lastFrame=-Infinity;
   let makeScene, dusk=false, activity='roam', recipient, cast, holding=false, fishFrame=0, fishLast=0, fishPaint=0, walking;
   let reelPress=false, zone=fisheries[0];
+  let homeRules,homeTab='inventory',homeDirty=true,homePaint=0,selectedPlot='plot-a';
+  let combat=null,combatKind=null,combatRun=0,attackQueued=false,dodgeQueued=false;
+  let salvageHolding=false,salvageProgress=0,expeditionSettled=false,expeditionLast=0,salvageId=null;
   const atlas=root.querySelector('[data-atlas-toggle]'),routes=root.querySelector('#island-routes');
   function atlasOpen(open){
     if(open)skyOpen(false);
@@ -168,11 +88,300 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
   const skyPanel=root.querySelector('.sky-panel'),skyToggle=root.querySelector('[data-sky-toggle]');
   const swimButton=shell.querySelector('[data-harbor-mode=swim]');
   const title=voyage.querySelector('[data-world-title]');
+  const homePanel=root.querySelector('.homestead-panel'),homeContent=homePanel.querySelector('[data-home-content]');
+  const homePages=homePanel.querySelector('.home-pages'),homeToggle=voyage.querySelector('[data-home-toggle]');
+  const quick=voyage.querySelector('[data-home-quick]');
+  let gatherTarget=null;
+  function openHome(open) {
+    homePanel.hidden=!open;
+    homeToggle.setAttribute('aria-expanded',String(open));
+    if(open){
+      atlasOpen(false);skyOpen(false);
+      renderHome();
+    }
+  }
+  function updateGather(){
+    const h=getHomestead(),p=scene.homestead,now=Date.now();
+    const nodes=homeRules.RESOURCE_NODES;
+    if(gatherTarget && !p.target)gatherTarget=null;
+    let nearest=null,range=1.8;
+    for(const [id,n] of Object.entries(nodes)){
+      if((h.nodes[id]?.respawnAt||0)>now)continue;
+      const distance=Math.hypot(p.x-n.x,p.z-n.z);
+      if(distance<=range){nearest=id;range=distance;}
+      if(id===gatherTarget && distance<=1.8){
+        gatherTarget=null;p.target=null;gather(id);return;
+      }
+    }
+    quick.hidden=!nearest;
+    if(nearest && quick.value!==nearest){
+      quick.value=nearest;
+      quick.textContent='采集'+homeRules.ITEM_NAMES[nodes[nearest].kind];
+    }
+  }
+  function gather(id){
+    const kind=homeRules.RESOURCE_NODES[id].kind,before=getHomestead().inventory[kind];
+    const p=scene.homestead;
+    if(applyHome('gatherNode',[id,Date.now(),{x:p.x,z:p.z}],'采集完成')){
+      hint.textContent=homeRules.ITEM_NAMES[kind]+' +'+(getHomestead().inventory[kind]-before);
+      quick.hidden=true;
+    }
+  }
+  function visitResource(id){
+    const n=homeRules.RESOURCE_NODES[id];
+    openHome(false);
+    if(approach(n.x,n.z)){scene.homestead.target=null;gatherTarget=null;gather(id);}
+    else {gatherTarget=id;hint.textContent='前往'+n.name+' · 到达后自动采集';}
+  }
+  const homeSummary=homePanel.querySelector('[data-home-summary]'),expeditionPad=voyage.querySelector('[data-expedition-pad]');
+  const salvageButton=expeditionPad.querySelector('[data-salvage]'),retryButton=expeditionPad.querySelector('[data-expedition-retry]');
   let observed='',showUntil=0;
   function skyOpen(open){
     skyPanel.hidden=!open;skyToggle.setAttribute('aria-expanded',String(open));
     shell.querySelector('.harbor-tools').hidden=open;
     if(open)skyPanel.scrollTop=0;
+  }
+  const facilityPlot=(h,id)=>Object.entries(h.facilities).find(([,f])=>f.facilityId===id)?.[0];
+  const affordable=(h,cost)=>Object.entries(cost||{}).every(([id,n])=>h.inventory[id]>=n);
+  function approach(x,z,range=1.8){
+    if(!scene)return false;
+    const p=scene.homestead;
+    if(Math.hypot(p.x-x,p.z-z)<=range)return true;
+    p.target=[x,z];hint.textContent='正在走向目标，也可以点地面或用 WASD 移动。';return false;
+  }
+  function applyHome(name,args,success){
+    const next=homeAction(name,...args);
+    if(next){homeDirty=true;hint.textContent=success;renderHome();}
+    else hint.textContent='现在无法完成：检查材料、距离、冷却和设施条件。';
+    return next;
+  }
+  function renderHome(){
+    if(!homeRules||activity!=='homestead')return;
+    const scroll=homePages.scrollTop;
+    const h=getHomestead(),r=homeRules,now=Date.now(),cost=r.materialText;
+    homeSummary.innerHTML=`<b>家园 ${h.houseStage}/3 级</b><div>${r.ITEM_NAMES?Object.keys(r.ITEM_NAMES).map(id=>`<span>${r.ITEM_NAMES[id]} <b>${h.inventory[id]}</b></span>`).join(''):''}</div>`;
+    for(const b of homePanel.querySelectorAll('[data-home-tab]'))b.setAttribute('aria-pressed',String(b.dataset.homeTab===homeTab));
+    if(homeTab==='inventory'){
+      homeContent.innerHTML=`<p>空手可采集；斧头、镐子会提高产量。资源 20 秒后再生。</p><ul class="home-nodes">${Object.entries(r.RESOURCE_NODES).map(([id,n])=>{
+        const left=Math.max(0,Math.ceil(((h.nodes[id]?.respawnAt||0)-now)/1000));
+        return `<li><span>${n.name}<small>${r.ITEM_NAMES[n.kind]} · ${left?'恢复中 '+left+' 秒':'可采集'}</small></span><button data-gather="${id}" ${left?'disabled':''}>${scene&&Math.hypot(scene.homestead.x-n.x,scene.homestead.z-n.z)<=1.8?'采集':'前往'}</button></li>`;
+      }).join('')}</ul><div class="home-tools">${Object.entries(r.TOOL_NAMES).map(([id,name])=>`<span>${name} ${h.tools[id]} 级</span>`).join('')}</div>`;
+    }else if(homeTab==='build'){
+      const houseCost=r.HOUSE_COSTS[h.houseStage+1];
+      homeContent.innerHTML=`<section><b>我的房屋 · ${['空地','地基木架','主体屋顶','亮灯完工'][h.houseStage]}</b>${houseCost?`<p>${cost(houseCost)}</p><button data-build-house ${affordable(h,houseCost)?'':'disabled'}>建造第 ${h.houseStage+1} 阶段</button>`:'<p>新家已经亮灯，仍可制作三级工具和完成轮换订单。</p>'}</section>
+        <section><b>选择设施基座</b><div class="home-plots">${r.PLOT_IDS.map(id=>`<button data-plot="${id}" aria-pressed="${selectedPlot===id}">${id.slice(-1).toUpperCase()} · ${h.facilities[id]?r.FACILITIES[h.facilities[id].facilityId].name:'空地'}</button>`).join('')}</div>
+        ${Object.entries(r.FACILITIES).map(([id,f])=>`<button data-facility="${id}" ${h.facilities[selectedPlot]||facilityPlot(h,id)||h.houseStage<r.FACILITY_STAGE[id]||!affordable(h,f.cost)?'disabled':''}>在 ${selectedPlot.slice(-1).toUpperCase()} 放置${f.name} · ${cost(f.cost)}</button>`).join('')}</section>`;
+    }else if(homeTab==='craft'){
+      const workbench=facilityPlot(h,'workbench');
+      homeContent.innerHTML=workbench?Object.entries(r.TOOL_NAMES).map(([id,name])=>{
+        const level=h.tools[id],recipe=r.TOOL_RECIPES[id][level+1];
+        return `<section><b>${name} · ${level}/3 级</b>${recipe?`<p>${cost(recipe)}</p><button data-tool="${id}" ${affordable(h,recipe)?'':'disabled'}>制作升级</button>`:'<p>已升到最高级。</p>'}</section>`;
+      }).join(''):'<p>先在房屋设施中放置工作台，再靠近工作台制作。</p>';
+    }else if(homeTab==='farm'){
+      const farm=facilityPlot(h,'farm'),coop=facilityPlot(h,'coop');
+      homeContent.innerHTML=`<section><b>两块土畦</b>${farm?r.SOIL_IDS.map(id=>{
+        const crop=h.crops[id];if(!crop)return `<p>${id==='soil-a'?'甲':'乙'}畦 <button data-plant="${id}:turnip">种星萝卜</button><button data-plant="${id}:wheat">种灯麦</button></p>`;
+        const left=Math.max(0,Math.ceil((crop.plantedAt+r.CROPS[crop.cropId].duration-now)/1000));
+        return `<p>${r.CROPS[crop.cropId].name} · ${left?'成长中 '+left+' 秒':'已经成熟'} <button data-harvest="${id}" ${left?'disabled':''}>收获</button></p>`;
+      }).join(''):'<p>放置农田后解锁，离线也会继续生长。</p>'}</section>
+        <section><b>两只母鸡</b>${coop?r.ANIMAL_IDS.map((id,i)=>{const hen=h.animals[id],left=hen?Math.max(0,Math.ceil((hen.readyAt-now)/1000)):0;return `<p>母鸡 ${i+1} · ${hen?(left?'喂养中 '+left+' 秒':'可以收蛋'):'尚未喂食'} <button ${hen?`data-egg="${id}" ${left?'disabled':''}`:`data-feed="${id}" ${h.inventory.wheat?'':'disabled'}`}>${hen?'收蛋':'喂 1 灯麦'}</button></p>`;}).join(''):'<p>房屋二阶段后放置鸡舍，喂灯麦可以收蛋。</p>'}</section>`;
+    }else{
+      const board=r.commissionBoard({homestead:h}),rotation=r.rotationOrder({homestead:h});
+      homeContent.innerHTML=board.map(c=>`<section><b>${c.npc} · ${c.name}</b><p>交付 ${cost(c.cost)} → ${cost(c.reward)} + ${c.stamps} 邮票</p><button data-commission="${c.id}" ${c.completed||!c.available||!affordable(h,c.cost)?'disabled':''}>${c.completed?'已完成':c.available?'交付委托':'房屋 '+c.stage+' 阶段解锁'}</button></section>`).join('')+
+        (board.every(c=>c.completed)?`<section><b>轮换订单</b>${rotation?`<p>${rotation.name} · ${cost(rotation.cost)} → ${cost(rotation.reward)} + ${rotation.stamps} 邮票</p><button data-commission="${rotation.id}" ${affordable(h,rotation.cost)&&now<=rotation.expiresAt?'':'disabled'}>交付订单</button>`:'<button data-accept-order>向阿禾接取轮换订单</button>'}</section>`:'');
+    }
+    homePages.scrollTop=scroll;
+    homeDirty=false;
+  }
+  function refreshHome(now){
+    const h=getHomestead(),r=homeRules;
+    if(homeTab==='inventory'){
+      for(const button of homeContent.querySelectorAll('[data-gather]')){
+        const id=button.dataset.gather,n=r.RESOURCE_NODES[id],left=Math.max(0,Math.ceil(((h.nodes[id]?.respawnAt||0)-now)/1000));
+        button.disabled=left>0;
+        button.textContent=scene&&Math.hypot(scene.homestead.x-n.x,scene.homestead.z-n.z)<=1.8?'采集':'前往';
+        button.closest('li').querySelector('small').textContent=`${r.ITEM_NAMES[n.kind]} · ${left?'恢复中 '+left+' 秒':'可采集'}`;
+      }
+    }else if(homeTab==='farm'){
+      for(const button of homeContent.querySelectorAll('[data-harvest]')){
+        const crop=h.crops[button.dataset.harvest];if(!crop)continue;
+        const left=Math.max(0,Math.ceil((crop.plantedAt+r.CROPS[crop.cropId].duration-now)/1000));
+        button.disabled=left>0;button.parentElement.firstChild.textContent=`${r.CROPS[crop.cropId].name} · ${left?'成长中 '+left+' 秒':'已经成熟'} `;
+      }
+      for(const button of homeContent.querySelectorAll('[data-egg]')){
+        const hen=h.animals[button.dataset.egg];if(!hen)continue;
+        const left=Math.max(0,Math.ceil((hen.readyAt-now)/1000));
+        button.disabled=left>0;button.parentElement.firstChild.textContent=`母鸡 ${r.ANIMAL_IDS.indexOf(button.dataset.egg)+1} · ${left?'喂养中 '+left+' 秒':'可以收蛋'} `;
+      }
+    }else if(homeTab==='orders'){
+      const rotation=r.rotationOrder({homestead:h});
+      if(rotation){const button=homeContent.querySelector(`[data-commission="${rotation.id}"]`);if(button)button.disabled=now>rotation.expiresAt||!affordable(h,rotation.cost);}
+    }
+  }
+  function homeControl(button){
+    if(!homeRules||activity!=='homestead')return false;
+    if(button===homeToggle || button.hasAttribute('data-home-close')){
+      openHome(homePanel.hidden);return true;
+    }
+    if(button===quick){visitResource(quick.value);return true;}
+    if(button.dataset.homeTab){homeTab=button.dataset.homeTab;homePages.scrollTop=0;renderHome();return true;}
+    const h=getHomestead(),r=homeRules,now=Date.now();
+    if(button.dataset.gather){
+      visitResource(button.dataset.gather);return true;
+    }
+    if(button.hasAttribute('data-build-house')){
+      if(!approach(homesteadHouse.x,homesteadHouse.z+1.65,.7))return true;
+      applyHome('buildHouse',[],'房屋建设推进了一个阶段！');return true;
+    }
+    if(button.dataset.plot){selectedPlot=button.dataset.plot;renderHome();return true;}
+    if(button.dataset.facility){
+      const id=button.dataset.facility,p=homesteadPlots[selectedPlot];if(!approach(p.x,p.z))return true;
+      applyHome('placeFacility',[selectedPlot,id],`${r.FACILITIES[id].name}放置完成。`);return true;
+    }
+    if(button.dataset.tool){
+      const plot=facilityPlot(h,'workbench'),p=homesteadPlots[plot];if(!p||!approach(p.x,p.z,2.1))return true;
+      applyHome('craftTool',[button.dataset.tool],`${r.TOOL_NAMES[button.dataset.tool]}升级完成。`);return true;
+    }
+    if(button.dataset.plant||button.dataset.harvest){
+      const plot=facilityPlot(h,'farm'),p=homesteadPlots[plot];if(!p||!approach(p.x,p.z,2.1))return true;
+      if(button.dataset.plant){const [soil,crop]=button.dataset.plant.split(':');applyHome('plantCrop',[soil,crop,now],'种子已播下，离线也会成长。');}
+      else applyHome('harvestCrop',[button.dataset.harvest,now],'收获完成，作物已放入背包。');return true;
+    }
+    if(button.dataset.feed||button.dataset.egg){
+      const plot=facilityPlot(h,'coop'),p=homesteadPlots[plot];if(!p||!approach(p.x,p.z,2.1))return true;
+      if(button.dataset.feed)applyHome('feedHen',[button.dataset.feed,now],'母鸡吃饱了，过一会儿来收蛋。');
+      else applyHome('collectEgg',[button.dataset.egg,now],'收到 1 枚鸡蛋。');return true;
+    }
+    if(button.hasAttribute('data-accept-order')){
+      if(!approach(homesteadNpc.first.x,homesteadNpc.first.z,2.1))return true;
+      applyHome('acceptRotation',[now],'已接取限时轮换订单。');return true;
+    }
+    if(button.dataset.commission){
+      const id=button.dataset.commission,npc=id==='clear-channel'?homesteadNpc.second:homesteadNpc.first;
+      if(!approach(npc.x,npc.z,2.1))return true;
+      applyHome('completeCommission',[id,now],'委托完成，奖励已经入账！');return true;
+    }
+    return false;
+  }
+  const marker=root.querySelector('.sea-target');
+  const attack=expeditionPad.querySelector('[data-combat=attack]');
+  const dodge=expeditionPad.querySelector('[data-combat=dodge]');
+  let loot=null,engaged=false,readyAt=0;
+  const sailing=()=>activity==='sail'||activity==='expedition';
+  function clearEncounter(){
+    combat=combatKind=loot=null;
+    engaged=attackQueued=dodgeQueued=salvageHolding=expeditionSettled=false;
+    salvageProgress=readyAt=0;
+    marker.hidden=expeditionPad.hidden=retryButton.hidden=true;
+    scene?.expeditionState(null,null);
+  }
+  function prepareExpedition(){
+    clearEncounter();
+    if(!scene||!homeRules)return;
+    const h=getHomestead(),ship=scene.sailing();
+    combatKind=homeRules.nextEncounter(h);
+    const salvage=combatKind==='salvage';
+    loot=homeRules.encounterPoint(ship,scene.openWater,salvage?3.8:5);
+    if(!loot){
+      combatKind=null;readyAt=Date.now()+1000;
+      hint.textContent='驶离岸边，寻找开阔水面';return;
+    }
+    if(!salvage){
+      combat=homeRules.createCombat(combatKind,h.tools.harpoon,ship);
+      combat.enemyX=loot.x;combat.enemyZ=loot.z;
+    }
+    expeditionLast=performance.now();
+    salvageButton.hidden=!salvage;
+    attack.hidden=dodge.hidden=salvage;
+    attack.disabled=dodge.disabled=false;
+    expeditionPad.hidden=false;
+    scene.expeditionState(combatKind,combat,false,loot);
+    if(activity==='expedition'||salvage)engage();
+    else hint.textContent='点攻击迎战，或继续航行';
+  }
+  function engage(){
+    if(engaged)return;
+    const active=getHomestead().expedition.active || homeAction('beginExpedition',Date.now())?.homestead.expedition.active;
+    if(!active)return;
+    combatRun=active.runId;
+    engaged=true;
+    hint.textContent=combat?.toolLevel?'红圈蓄力时闪避':'船载攻击 · 红圈亮起时闪避';
+  }
+  function finishExpedition(){
+    if(expeditionSettled)return;
+    const next=homeAction('settleExpedition',combatRun,Date.now());
+    if(!next){hint.textContent='结算未成功，请重试同一事件。';return;}
+    expeditionSettled=true;salvageHolding=false;homeDirty=true;
+    expeditionPad.hidden=marker.hidden=true;
+    const reward=homeRules.EXPEDITIONS[combatKind];
+    title.textContent='远征完成 · '+reward.name;hint.textContent=`获得 ${homeRules.materialText(reward.reward)}，+${reward.stamps} 邮票。`;
+    scene.expeditionState(combatKind,combat,true);
+    readyAt=Date.now()+3000;
+  }
+  function updateExpedition(now){
+    if(!scene||!homeRules)return;
+    const ship=scene.sailing(),time=Date.now();
+    voyage.dataset.position=ship.x.toFixed(1)+' / '+ship.z.toFixed(1);
+    if(!combatKind||expeditionSettled){
+      if(time<readyAt)return;
+      const remaining=Math.ceil((getHomestead().expedition.cooldownUntil-time)/1000);
+      if(remaining>0){
+        title.textContent='自由航行 · '+remaining+' 秒后发现新目标';
+        hint.textContent=ship.blocked?'前方受阻，请转向或倒船':voyage.dataset.position;
+        return;
+      }
+      prepareExpedition();
+      if(!combatKind)return;
+    }
+    const dt=Math.min(.05,Math.max(0,(now-expeditionLast)/1000));expeditionLast=now;
+    if(combat?.result){
+      if(combat.result==='defeat'&&Math.hypot(ship.x-combat.enemyX,ship.z-combat.enemyZ)>13)clearEncounter();
+      return;
+    }
+    const x=combat?.enemyX??loot.x,z=combat?.enemyZ??loot.z;
+    const distance=Math.hypot(ship.x-x,ship.z-z);
+    if(distance>13){
+      clearEncounter();readyAt=time+3000;
+      title.textContent='自由航行';hint.textContent='已驶离目标，继续探索';return;
+    }
+    if(!combat){
+      const near=distance<4.2;
+      salvageProgress=near&&salvageHolding?Math.min(1.6,salvageProgress+dt):Math.max(0,salvageProgress-dt*2);
+      title.textContent=`漂浮物资 · 打捞 ${Math.round(salvageProgress/1.6*100)}%`;
+      hint.textContent=near?'按住打捞，松开或驶离会中断。':'靠近发光木箱 · '+distance.toFixed(1)+' 米';
+      if(salvageProgress>=1.6)finishExpedition();
+      return;
+    }
+    if(!engaged&&attackQueued)engage();
+    const events=engaged?homeRules.stepCombat(combat,dt,{playerX:ship.x,playerZ:ship.z,attack:attackQueued,dodge:dodgeQueued}):[];
+    attackQueued=dodgeQueued=false;
+    if(events.includes('warning'))hint.textContent=combatKind==='reef'?'雾礁兽蓄力，快闪避！':'鲨鱼冲撞，快闪避！';
+    if(events.includes('hurt'))hint.textContent='船体受损！红圈收尾时闪避';
+    if(events.includes('evaded'))hint.textContent='成功避开！';
+    if(events.includes('miss'))hint.textContent='靠近到 6 米内再攻击';
+    if(events.includes('hit')&&combat.phase!=='windup')hint.textContent='命中！ −'+Math.max(1,combat.toolLevel);
+    if(ship.blocked)hint.textContent='前方受阻，请转向或倒船';
+    const name=homeRules.EXPEDITIONS[combatKind].name;
+    title.textContent=engaged?`${name} ${combat.enemyHp}/${combat.maxEnemyHp} · 船 ${combat.playerHp}/4`:`发现${name} · ${distance.toFixed(1)} 米`;
+    attack.disabled=combat.attackCooldown>0;dodge.disabled=!engaged||combat.dodgeCooldown>0;
+    if(combat.result==='victory')finishExpedition();
+    if(combat.result==='defeat'){
+      marker.hidden=attack.hidden=dodge.hidden=true;retryButton.hidden=false;
+      hint.textContent='船体受损，材料已保留。可重新挑战。';
+    }
+  }
+  function positionTarget(){
+    if(!combatKind||expeditionSettled||combat?.result)return;
+    const [x,y]=coord(combat?.enemyX??loot.x,combat?.kind==='reef'?1.8:1.15,combat?.enemyZ??loot.z);
+    const top=voyage.querySelector('.voyage-info').getBoundingClientRect().bottom-root.getBoundingClientRect().top;
+    marker.hidden=false;
+    marker.style.left=Math.min(root.clientWidth-46,Math.max(46,x))+'px';
+    marker.style.top=Math.min(root.clientHeight-65,Math.max(top+marker.offsetHeight+4,y-12))+'px';
+    marker.toggleAttribute('data-warning',combat?.phase==='windup');
+    marker.style.setProperty('--hp',combat?combat.enemyHp/combat.maxEnemyHp:salvageProgress/1.6);
+    const label=marker.querySelector('span');
+    const text=combat?.phase==='windup'?'闪避！':homeRules.EXPEDITIONS[combatKind].name;
+    if(label.textContent!==text)label.textContent=text;
   }
   function reefStatus(){
     const s=scene.swim;
@@ -221,11 +430,11 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
       const s=stops[i], [x,y]=coord(s.x,s.y,s.z);
       pins[i].style.left=Math.max(46,Math.min(root.clientWidth-46,x))+'px';
       pins[i].style.top=Math.max(60,Math.min(root.clientHeight-70,y))+'px';
-      pins[i].hidden=Boolean(scene && (activity==='fish' || x<18 || x>root.clientWidth-18 || y<126 || y>root.clientHeight-25));
+      pins[i].hidden=Boolean(scene && (['fish','homestead','expedition'].includes(activity) || x<18 || x>root.clientWidth-18 || y<126 || y>root.clientHeight-25));
     }
     for(let i=0;i<sights.length;i++) {
       const s=sights[i], [x,y]=coord(s.x,s.y,s.z);
-      landmarks[i].hidden=!scene || activity==='fish' || x<22 || x>root.clientWidth-22 || y<125 || y>root.clientHeight-112;
+      landmarks[i].hidden=!scene || ['fish','homestead','expedition'].includes(activity) || x<22 || x>root.clientWidth-22 || y<125 || y>root.clientHeight-112;
       landmarks[i].style.left=x+'px';
       landmarks[i].style.top=y+'px';
       landmarks[i].toggleAttribute('data-found', discovered.has(s.key));
@@ -271,7 +480,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
   }
   function draw(now) {
     if(closed) return;
-    const time=motion.matches && activity!=='sail' && activity!=='swim' ? elapsed : Math.min((now-from)/1000, elapsed+.1);
+    const time=motion.matches && !['sail','swim','homestead','expedition'].includes(activity) ? elapsed : Math.min((now-from)/1000, elapsed+.1);
     elapsed=time;
     if(flight) {
       const progress=motion.matches?1:Math.min(1,(now-flight.start)/flight.duration);
@@ -285,16 +494,18 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
       if(progress===1) { walking=null;root.removeAttribute('data-walking'); }
     }
     if(scene && (activity==='swim'||activity==='court'))Object.assign(scene.swim,getReef());
+    if(scene&&getHomestead)scene.syncHomestead(getHomestead());
+    if(sailing())updateExpedition(now);
+    if(activity==='homestead' && scene && homeRules){
+      updateGather();
+      if(homeDirty){renderHome();homePaint=now;}
+      else if(!homePanel.hidden && now-homePaint>=250){refreshHome(Date.now());homePaint=now;}
+    }
     if(scene?.render(time,current,Boolean(flight || walking),heading,motion.matches) || !scene) positionLabels();
     if(scene && phase!==scene.seaState) { phase=scene.seaState;tideText.textContent=phase; }
     if(scene && activity==='swim')reefStatus();
     if(activity==='court' && station>=0) use.disabled=!scene?.atStation(station);
-    if(activity==='sail' && scene){
-      const {x,z,blocked}=scene.sailing(),coords=x.toFixed(1)+' / '+z.toFixed(1);
-      voyage.dataset.position=coords;
-      const msg=blocked?'前方是岸线、山体或船只，转舵或倒船。':'南方观豚点 0 / 22 · '+coords;
-      if(hint.textContent!==msg)hint.textContent=msg;
-    }
+    if(sailing() && scene)positionTarget();
     const [x,y]=coord(current[0],.94,current[1]);
     traveler.style.left=x+'px'; traveler.style.top=y+'px';
   }
@@ -305,7 +516,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     schedule();
   }
   function schedule() {
-    if(!frame && !closed && !document.hidden && (!motion.matches || activity==='sail' || activity==='swim') && (flight || (scene && onScreen))) frame=requestAnimationFrame(tick);
+    if(!frame && !closed && !document.hidden && (!motion.matches || ['sail','swim','homestead','expedition'].includes(activity)) && (flight || (scene && onScreen))) frame=requestAnimationFrame(tick);
   }
   function visibility() {
     cancelAnimationFrame(frame); frame=0;
@@ -338,25 +549,29 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
       fishPanel.querySelector('[data-fish-book]').setAttribute('aria-expanded','false');
       scene?.fish('idle',elapsed);
     }
+    clearEncounter();
     activity=next;
     depthPad.hidden=true;
     atlasOpen(false);
     skyOpen(false);
     stopHelm();
     station=-1;use.hidden=true;
-    voyage.hidden=!['court','sail','swim'].includes(next);
+    voyage.hidden=!['court','sail','swim','homestead','expedition'].includes(next);
+    openHome(false);homeToggle.hidden=next!=='homestead';quick.hidden=true;gatherTarget=null;
+    expeditionPad.hidden=true;
     if(!voyage.hidden){
-      voyage.querySelector('[data-world-title]').textContent=next==='swim'?'珊瑚湾 · 浮潜':next==='sail'?'海上邮路 · 自由驾驶':'潮汐堡 · 公会大厅';
+      title.textContent=next==='swim'?'珊瑚湾 · 浮潜':next==='sail'?'海上邮路 · 自由驾驶':next==='homestead'?'我的岛屿 · 采集与建设':next==='expedition'?'外海远征 · 正在准备':'潮汐堡 · 公会大厅';
       voyage.querySelector('[data-reef-pad]').hidden=next!=='swim';
       voyage.querySelector('[data-court-pad]').hidden=next!=='court';
       voyage.querySelector('[data-sail-pad]').hidden=next==='court';
-      voyage.querySelector('[data-helm=back]').textContent=next==='swim'?'后退':'倒船';
+      voyage.querySelector('[data-helm=back]').textContent=next==='swim'||next==='homestead'?'后退':'倒船';
+      voyage.querySelector('[data-helm=go]').textContent=next==='homestead'?'前行':'前进';
       for(const [key,label] of [['left','左'],['right','右']]){
         const b=voyage.querySelector('[data-helm='+key+']');
-        b.textContent=next==='swim'?(key==='left'?'←':'→'):(key==='left'?'↶':'↷');
-        b.setAttribute('aria-label',label+(next==='swim'?'游':'舵'));
+        b.textContent=next==='swim'||next==='homestead'?(key==='left'?'←':'→'):(key==='left'?'↶':'↷');
+        b.setAttribute('aria-label',label+(next==='swim'?'游':next==='homestead'?'走':'舵'));
       }
-      hint.textContent=next==='court'?'点地板走动，或选择地点走过去。':'点水面前往，或按住控件掌舵。';
+      hint.textContent=next==='court'?'点地板走动，或选择地点走过去。':next==='homestead'?'点资源采集 · 点地面走动':'点水面前往，或按住控件掌舵。';
     }
     root.dataset.activity=next;
     letter.hidden=next!=='post';
@@ -373,6 +588,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
       atlas.value=next==='swim'?site:next;
       setCamera(next,site);
       if(next==='swim' && site!=='swim')scene.swim.cruise=-1;
+      if(next==='homestead'){homeDirty=true;renderHome();}
       draw(performance.now());schedule();
     }
     else if(next==='roam' || next==='post') setCamera('home');
@@ -468,12 +684,14 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     const button=event.target.closest('button');
     if(!button) return;
     if(button===atlas){atlasOpen(routes.hidden);return;}
+    if(homeControl(button))return;
     if(button.dataset.route){
       if(!scene || flight || cast)return;
       const target=button.dataset.route;
+      if(['homestead','expedition'].includes(target)&&!homeRules)return;
       if(['atlas','fort'].includes(target)){mode('roam');setCamera(target);}
       else if(['swim','wreck','ruins'].includes(target))mode('swim',target);
-      else if(['sail','court'].includes(target))mode(target);
+      else if(['sail','court','homestead','expedition'].includes(target))mode(target);
       else {zone=fisheries.find(s=>s.id===target);mode('fish');}
       atlas.value=target;atlas.focus({preventScroll:true});return;
     }
@@ -516,6 +734,14 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     if(activity==='court' && button===use && station>=0 && scene.atStation(station)){
       hint.textContent=interact(station);draw(performance.now());return;
     }
+    if(sailing()&&button.dataset.combat){
+      if(combat&&!combat.result){if(button.dataset.combat==='attack')attackQueued=true;else dodgeQueued=true;}
+      return;
+    }
+    if(sailing()&&button===retryButton){
+      prepareExpedition();if(combat)engage();return;
+    }
+    if(sailing()&&button===salvageButton)return;
     if(button.hasAttribute('data-fish-action')) {
       // Release of the same hold may synthesize a click after the catch reset the control to “cast”.
       if(reelPress) reelPress=false;
@@ -596,7 +822,17 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     const pointer=pointers.get(event.pointerId);
     pointers.delete(event.pointerId);
     if(!scene || !pointer || pointer.moved || event.timeStamp-pointer.start>500 || event.type!=='pointerup' || activity==='fish') return;
-    const rect=layer.getBoundingClientRect(), hit=scene.inspect(event.clientX-rect.x,event.clientY-rect.y,elapsed);
+    const rect=layer.getBoundingClientRect(),x=event.clientX-rect.x,y=event.clientY-rect.y;
+    if(activity==='homestead' && homeRules){
+      gatherTarget=null;
+      const nodes=getHomestead().nodes;
+      for(const [id,n] of Object.entries(homeRules.RESOURCE_NODES)){
+        if((nodes[id]?.respawnAt||0)>Date.now())continue;
+        const [u,v]=scene.project(n.x,.84,n.z);
+        if(Math.hypot(u-x,v-y)<26){visitResource(id);return;}
+      }
+    }
+    const hit=scene.inspect(x,y,elapsed);
     if(hit?.species && activity==='swim'){
       const result=observe(hit.species.id);
       observed=hit.species.name+' · '+(result||'已观察');
@@ -627,6 +863,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     scene.setTime(Number(e.target.value)/60);draw(performance.now());
   },options);
   document.addEventListener('pointerdown',e=>{
+    if(!homePanel.hidden && !homePanel.contains(e.target) && !homeToggle.contains(e.target))openHome(false);
     if(!skyPanel.hidden && !skyPanel.contains(e.target) && e.target!==skyToggle)skyOpen(false);
     if(!routes.hidden && !e.target.closest('.harbor-atlas'))atlasOpen(false);
   },options);
@@ -643,6 +880,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     if(keys.has('rise') || keys.has('sink'))scene.swim.cruise=0;
     if(keys.size || stickId!==null){
       scene.helm.target=scene.swim.target=null;
+      if(scene.homestead)scene.homestead.target=null;
       for(const pointer of pointers.values())pointer.moved=true;
     }
   }
@@ -665,20 +903,24 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
   },options);
   stick.addEventListener('pointermove',moveStick,options);
   root.addEventListener('pointerdown',e=>{
-    const b=e.target.closest('[data-helm]');if(!b || !['sail','swim'].includes(activity))return;
+    const b=e.target.closest('[data-helm]');if(!b || !['sail','swim','homestead','expedition'].includes(activity))return;
     e.preventDefault();b.setPointerCapture(e.pointerId);held.set(e.pointerId,b.dataset.helm);drive();
   },options);
   for(const name of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(name,e=>{
     if(stickId===e.pointerId){releaseStick();drive();}
+    if(salvageId===e.pointerId){salvageId=null;salvageHolding=false;}
     if(held.delete(e.pointerId))drive();
   },options);
   document.addEventListener('keydown',e=>{
-    if(!['sail','swim'].includes(activity) || !keyMap[e.key] || e.target.matches('select,input'))return;
+    if(sailing()&&combat&&!combat.result&&(e.key===' '||e.key==='Shift')&&!e.repeat){
+      e.preventDefault();if(e.key===' ')attackQueued=true;else dodgeQueued=true;return;
+    }
+    if(!['sail','swim','homestead','expedition'].includes(activity) || !keyMap[e.key] || e.target.matches('select,input'))return;
     e.preventDefault();held.set(e.code,keyMap[e.key]);drive();
   },options);
   document.addEventListener('keyup',e=>{if(held.delete(e.code))drive();},options);
   function stopHelm(){
-    held.clear();releaseStick();pointers.clear();
+    held.clear();releaseStick();pointers.clear();attackQueued=dodgeQueued=salvageHolding=false;salvageId=null;
     if(scene)scene.swim.cruise=0;
     drive();
   }
@@ -696,9 +938,14 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
   // joystick, held buttons, pinch zoom and fishing gestures in the game.
   shell.addEventListener('touchstart',event=>{
     if (event.touches.length===1 && layer.contains(event.target) && allowPagePan()) return;
-    if(event.cancelable && event.target.closest('.harbor-scene,.voyage-stick,[data-helm],.fish-panel[data-phase=reel] [data-fish-action]'))
+    if(event.cancelable && event.target.closest('.harbor-scene,.voyage-stick,[data-helm],[data-salvage],.fish-panel[data-phase=reel] [data-fish-action]'))
       event.preventDefault();
   },{...options,passive:false,capture:true});
+  salvageButton.addEventListener('pointerdown',event=>{
+    if(!sailing()||combatKind!=='salvage'||salvageId!==null||event.button!==0)return;
+    event.preventDefault();salvageId=event.pointerId;salvageHolding=true;salvageButton.setPointerCapture(salvageId);
+  },options);
+  for(const name of ['pointerup','pointercancel','lostpointercapture','blur'])salvageButton.addEventListener(name,()=>{salvageId=null;salvageHolding=false;},options);
   fishButton.addEventListener('pointerdown',event=>{
     if(!event.isPrimary || event.button!==0) return;
     reelPress=cast?.phase==='reel';
@@ -720,6 +967,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
   window.addEventListener('blur',()=>{holding=false;},options);
   document.addEventListener('keydown',event=>{
     if(event.key!=='Escape')return;
+    if(!homePanel.hidden){openHome(false);homeToggle.focus();return;}
     if(!routes.hidden){atlasOpen(false);atlas.focus();return;}
     if(!skyPanel.hidden){skyOpen(false);return;}
     mode('roam');
@@ -775,6 +1023,10 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
       if(closed) return;
       makeScene=create;
       upgrade();
+    },
+    enableHomestead(module) {
+      homeRules=module;homeDirty=true;
+      if(activity==='homestead')renderHome();
     },
     deliver(route,correct) {
       const i=stops.findIndex(s=>s.route===route);

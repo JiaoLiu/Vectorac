@@ -110,9 +110,9 @@ const fragment = `
   }`;
 
 export function makeWater(coasts) {
-  const size=192, data=new Uint8Array(size*size);
+  const size=256, span=128, data=new Uint8Array(size*size);
   for(let j=0;j<size;j++) for(let i=0;i<size;i++) {
-    const x=((i+.5)/size-.5)*76,z=((j+.5)/size-.5)*76;
+    const x=((i+.5)/size-.5)*span,z=((j+.5)/size-.5)*span;
     let distance=13;
     for(const { x:cx,z:cz,sx,sz,outline } of coasts) {
       const px=(x-cx)/sx,pz=(z-cz)/sz;
@@ -124,7 +124,7 @@ export function makeWater(coasts) {
   const field=new T.DataTexture(data,size,size,T.LuminanceFormat);
   field.minFilter=field.magFilter=T.LinearFilter;field.needsUpdate=true;
   const ocean=waveField();
-  const pixel=76/size;
+  const pixel=span/size;
   function distanceAt(x,z){
     const u=x/pixel+(size-1)/2,v=z/pixel+(size-1)/2;
     if(u<0||v<0||u>=size-1||v>=size-1)return 13;
@@ -191,5 +191,5 @@ export function makeWater(coasts) {
     material.uniforms.time.value=time;
     return material.uniforms.swell.value=ocean.update(time,dt,front,level,direction,instant);
   }
-  return {mesh, uniform:material.uniforms, height, update, dispose:()=>field.dispose()};
+  return {mesh, uniform:material.uniforms, height, update, distanceAt, dispose:()=>field.dispose()};
 }

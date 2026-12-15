@@ -1,5 +1,6 @@
 import { cards, cardById, jobs } from './catalog.mjs';
 import { fishSpecies, SHOAL_BONUS } from './harbor-activities.mjs';
+import { initialHomestead, sanitizeHomestead } from './homestead-state.mjs';
 
 export const PRICE = 100;
 export const STORAGE_KEY = 'vectorac.nightpost.preview.v1';
@@ -27,16 +28,17 @@ const duplicates = card => card.tier === 'UR' ? 20 : card.tier === 'HR' ? 12
   : card.tier === 'SSR' ? 8 : card.tier === 'SR' || card.print !== '原版' ? 4 : 1;
 
 export function initialState() {
-  return { version: 1, stamps: 50, wax: 0, deliveries: 0, opened: 0, owned: {}, pending: null };
+  return { version: 2, stamps: 50, wax: 0, deliveries: 0, opened: 0, owned: {}, pending: null,
+    homestead: initialHomestead() };
 }
 
 export function loadState(raw) {
   try {
     const s = JSON.parse(raw);
-    if (s?.version !== 1 || !['stamps', 'wax', 'deliveries', 'opened'].every(k => Number.isSafeInteger(s[k]) && s[k] >= 0)) return initialState();
+    if (![1,2].includes(s?.version) || !['stamps', 'wax', 'deliveries', 'opened'].every(k => Number.isSafeInteger(s[k]) && s[k] >= 0)) return initialState();
     if (!s.owned || Object.entries(s.owned).some(([id, n]) => !Object.hasOwn(cardById, id) || !Number.isSafeInteger(n) || n < 1)) return initialState();
     if (s.pending && (!Array.isArray(s.pending.items) || s.pending.items.length !== 5 || !s.pending.items.every(item => Object.hasOwn(cardById, item.id)) || !Array.isArray(s.pending.flipped) || !s.pending.flipped.every(n => Number.isInteger(n) && n >= 0 && n < 5))) return initialState();
-    return s;
+    return {...s,version:2,homestead:sanitizeHomestead(s.homestead)};
   } catch { return initialState(); }
 }
 

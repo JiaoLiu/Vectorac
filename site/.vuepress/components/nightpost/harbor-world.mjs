@@ -3,16 +3,49 @@ const limit=(v,a,b)=>Math.max(a,Math.min(b,v));
 // Northward expansion preserves the launch channel along the southern docks.
 export const mainGround={x:0,z:-5.4,sx:13,sz:8.5,variant:3};
 export const fortGround={x:2.8,z:-14.4,sx:7.9,sz:5.8,variant:12};
-export const mountainGrounds=[
-  {x:-16,z:-32,sx:8.63,sz:4.14,height:17,size:1.1,outline:()=>1},
-  {x:7,z:-39,sx:9,sz:4.38,height:19,size:1.2,outline:()=>1},
-  {x:22,z:-34,sx:9,sz:4.38,height:15,size:1.2,outline:()=>1},
-];
+export const homesteadGround={x:26,z:25,sx:5.8,sz:4.7,variant:17};
+export const homesteadHouse={x:26,z:24.8};
+export const homesteadDock={x:26,z:32};
+export const expeditionPoint={x:40,z:34};
+export const homesteadPlots={
+  'plot-a':{x:23.9,z:25.1},'plot-b':{x:28.2,z:25.1},
+  'plot-c':{x:23.9,z:27.2},'plot-d':{x:28.2,z:27.2},
+};
+export const homesteadNpc={first:{x:24.7,z:23.1},second:{x:27.5,z:23.0}};
+export const mountainPeaks=[[-16,-32,17,1.1],[7,-39,19,1.2],[22,-34,15,1.2]].flatMap(([rx,rz,height,size])=>
+  Array.from({length:5},(_,p)=>({
+    x:rx+(p-2)*2,y:-.7,z:rz+Math.sin(p)*1.5,
+    sx:size*(2.6+p*.2),sy:height*(.18+(p*3%5)*.052),sz:size*(2+p*.09),
+    rotation:[.17,p*.58,.13],variant:p,
+  })));
 export const hallScale={x:2.15,z:1.95};
 export const northRoad=[[0,2.6],[2.65,1.25],[2.65,-6.9],[2.8,-9.8]];
 export const orchardRoad=[[-1.2,2.7],[-4.7,2.0],[-7.8,-.4],[-7.8,-6.9],[-8.8,-8.4]];
 export function onGround([x,z],g,margin=1) {
   return Math.hypot((x-g.x)/g.sx,(z-g.z)/g.sz)<=margin;
+}
+export function homesteadPoint(x,z,houseStage=3) {
+  let dx=x-homesteadGround.x,dz=z-homesteadGround.z;
+  const radius=Math.hypot(dx/homesteadGround.sx,dz/homesteadGround.sz);
+  if(radius>.79){dx*=.79/radius;dz*=.79/radius;}
+  x=homesteadGround.x+dx;z=homesteadGround.z+dz;
+  if(houseStage>0){
+    dx=x-homesteadHouse.x;dz=z-homesteadHouse.z;
+    const distance=Math.hypot(dx,dz);
+    if(distance<1.18){const scale=1.18/(distance||1);x=homesteadHouse.x+(distance?dx:1)*scale;z=homesteadHouse.z+(distance?dz:0)*scale;}
+  }
+  return [x,z];
+}
+export function homesteadStep(s,dt,yaw,controls,houseStage=3) {
+  const steer=controls.stickX||controls.steer,thrust=controls.thrust||controls.stickY||0;
+  let [dx,dz]=screenMotion(steer,thrust,yaw);
+  if(steer||thrust)s.target=null;
+  else if(s.target){dx=s.target[0]-s.x;dz=s.target[1]-s.z;if(Math.hypot(dx,dz)<.035)s.target=null;}
+  const length=Math.hypot(dx,dz);
+  if(!length){[s.x,s.z]=homesteadPoint(s.x,s.z,houseStage);return;}
+  const speed=s.target?1:Math.min(length,1),step=Math.min(length,Math.min(dt,.1)*2.65*speed)/length;
+  s.h=Math.atan2(dx,dz);
+  [s.x,s.z]=homesteadPoint(s.x+dx*step,s.z+dz*step,houseStage);
 }
 export function hallPoint(x,z){
   return [limit(x,-2.95*hallScale.x,2.95*hallScale.x),limit(z,-1.67*hallScale.z,2.33*hallScale.z)];
@@ -208,6 +241,49 @@ export const createFleet=()=>[
   {x:-1,z:12,h:0,route:[[-2,17],[12,18],[9,13],[0,14]]},
   {x:0,z:6.3,h:0,player:true},
 ].map(v=>({...v,leg:0}));
+// Intersect the actual mountain mesh with the water plane. The convex hull is
+// sampled once, keeping both the shallows and per-frame hull checks inexpensive.
+export function waterlineCoast(geometry,matrix,level=.035,samples=128) {
+  const position=geometry.attributes.position,index=geometry.index,e=matrix;
+  const vertex=i=>{
+    const j=(index?index.array[i]:i)*3;
+    const x=position.array[j],y=position.array[j+1],z=position.array[j+2];
+    return [e[0]*x+e[4]*y+e[8]*z+e[12],e[1]*x+e[5]*y+e[9]*z+e[13],e[2]*x+e[6]*y+e[10]*z+e[14]];
+  };
+  const points=[],count=index?index.count:position.count;
+  for(let i=0;i<count;i+=3) {
+    const triangle=[vertex(i),vertex(i+1),vertex(i+2)];
+    for(let j=0;j<3;j++) {
+      const a=triangle[j],b=triangle[(j+1)%3];
+      if((a[1]<level)===(b[1]<level) || a[1]===b[1])continue;
+      const t=(level-a[1])/(b[1]-a[1]);
+      points.push([a[0]+(b[0]-a[0])*t,a[2]+(b[2]-a[2])*t]);
+    }
+  }
+  const unique=[...new Map(points.map(p=>[p.map(v=>v.toFixed(6)).join(','),p])).values()]
+    .sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  const cross=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
+  const lower=[],upper=[];
+  for(const p of unique){while(lower.length>1&&cross(lower.at(-2),lower.at(-1),p)<=0)lower.pop();lower.push(p);}
+  for(const p of [...unique].reverse()){while(upper.length>1&&cross(upper.at(-2),upper.at(-1),p)<=0)upper.pop();upper.push(p);}
+  const hull=lower.slice(0,-1).concat(upper.slice(0,-1)),x=e[12],z=e[14],radii=new Float64Array(samples);
+  for(let i=0;i<samples;i++) {
+    const angle=i*tau/samples,dx=Math.cos(angle),dz=Math.sin(angle);
+    let radius=Infinity;
+    for(let j=0;j<hull.length;j++) {
+      const a=hull[j],b=hull[(j+1)%hull.length],ax=a[0]-x,az=a[1]-z,ex=b[0]-a[0],ez=b[1]-a[1];
+      const denominator=dx*ez-dz*ex;
+      if(Math.abs(denominator)<1e-9)continue;
+      const t=(ax*ez-az*ex)/denominator,u=(ax*dz-az*dx)/denominator;
+      if(t>0&&u>=-1e-8&&u<=1+1e-8)radius=Math.min(radius,t);
+    }
+    radii[i]=radius;
+  }
+  return {x,z,sx:1,sz:1,outline:angle=>{
+    const at=((angle%tau+tau)%tau)/tau*samples,i=Math.floor(at),t=at-i;
+    return radii[i]*(1-t)+radii[(i+1)%samples]*t;
+  }};
+}
 export function navigable(x,z,coasts,radius=1.18) {
   if(Math.abs(x)>60 || Math.abs(z)>60) return false;
   return coasts.every(c=>{

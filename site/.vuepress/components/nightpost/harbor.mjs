@@ -1,13 +1,15 @@
 import * as T from 'three';
 import { mergeBufferGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { initial, paths, stops } from './harbor-layout.mjs';
+import { initial, paths } from './harbor-layout.mjs';
+import { stops } from './harbor-markup.mjs';
 import { makeWater } from './harbor-water.mjs';
 import { makeReef, makeWaterline } from './harbor-reef.mjs';
-import { bedDepth, depthStep, diveSites, setHour, swimPoint, swimStep, weatherAt } from './harbor-world.mjs';
+import { bedDepth, depthStep, diveSites, homesteadStep, setHour, swimPoint, swimStep, weatherAt } from './harbor-world.mjs';
 import { createWildlife } from './harbor-wildlife.mjs';
 import { fisheries, fishSpecies } from './harbor-activities.mjs';
 import { fishMesh } from './harbor-models.mjs';
-import { advanceClock, courtStations, createFleet, dolphinWaters, fortGround, hallPoint, hallScale, localHour, mainGround, mountainGrounds, navigable, northRoad, orchardRoad, skyAt, stepFleet } from './harbor-world.mjs';
+import { advanceClock, courtStations, createFleet, dolphinWaters, expeditionPoint, fortGround, hallPoint, hallScale, homesteadDock, homesteadGround, localHour, mainGround, mountainPeaks, navigable, northRoad, orchardRoad, skyAt, stepFleet, waterlineCoast } from './harbor-world.mjs';
+import { createHomesteadScene } from './homestead-scene.mjs';
 
 export function makeScene(root) {
   const layer = root.querySelector('.harbor-scene');
@@ -192,7 +194,12 @@ export function makeScene(root) {
   const mountain=island(0,-4.3,2.26,1.74,.79,1);
   const shore=island(5.15,-.05,2.16,1.83,.79,2);
   const offshore=fisheries.slice(1).map(({x,z},i)=>island(x,z-2.45,3.2+i*.26,2.42,.68,8+i));
-  coasts.push(...mountainGrounds);
+  for(const m of mountainPeaks) {
+    const peak=geom(scene,new T.IcosahedronGeometry(1,1),mat(m.variant%2?0x719895:0x517888),m.x,m.y,m.z);
+    peak.scale.set(m.sx,m.sy,m.sz);peak.rotation.set(...m.rotation);peak.updateMatrix();
+    coasts.push(waterlineCoast(peak.geometry,peak.matrix.elements));
+  }
+  makeGround(homesteadGround,.66);
   const sea=makeWater(coasts);scene.add(sea.mesh);
   // Lower bailey with a gatehouse, flanking halls and an avenue up to the keep.
   for(const side of [-1,1]){
@@ -394,14 +401,6 @@ export function makeScene(root) {
       }
     }
   }
-  for(const {x:rx,z:rz,height,size} of mountainGrounds) {
-    const ridge=group(scene,rx,-1,rz);
-    for(let p=0;p<5;p++) {
-      const peak=geom(ridge,new T.IcosahedronGeometry(1,1),mat(p%2?0x719895:0x517888), (p-2)*2,.3,Math.sin(p)*1.5);
-      peak.scale.set(size*(2.6+p*.2),height*(.18+(p*3%5)*.052),size*(2+p*.09));
-      peak.rotation.set(.17,p*.58,.13);
-    }
-  }
   scene.fog=new T.FogExp2(0x8196aa,.012);
 
   function pier(x1,z1,x2,z2,w=.68) {
@@ -418,6 +417,8 @@ export function makeScene(root) {
     }
   }
   // The three harbors have distinct silhouettes even when no labels are visible.
+  pier(homesteadGround.x,29.0,homesteadDock.x,homesteadDock.z-.25,.95);
+  for(const x of [homesteadGround.x-.39,homesteadGround.x+.39]) lantern(scene,x,1.08,29.25,.72);
   const [pearls,wind,stars]=offshore;
   for(const [i,land] of offshore.entries()) {
     const {x,z}=fisheries[i+1];
@@ -579,7 +580,15 @@ export function makeScene(root) {
     cloth.side=T.DoubleSide;
     const sail=geom(craft,sailGeo,cloth,0,.01,0);sail.scale.set(1.25,1.43,1.13);
     box(craft,post,0,.97,.08,.044,1.08,.045);
-    box(craft,redRoof,.12,1.47,.08,.24,.095,.018);
+    // The courier stands on the starboard aft deck. A high port-quarter
+    // pennant stays clear of both the sail and the courier in the chase view.
+    box(craft,post,-.27,1.015,-.73,.035,1.33,.035);
+    const pennant=new T.Shape();
+    pennant.moveTo(0,0);pennant.lineTo(-.46,.015);pennant.lineTo(-.35,-.105);
+    pennant.lineTo(-.46,-.225);pennant.lineTo(0,-.20);pennant.closePath();
+    const pennantMat=mat(0xb86155);pennantMat.side=T.DoubleSide;
+    geom(craft,new T.ShapeGeometry(pennant),pennantMat,-.27,1.68,-.73);
+    geom(craft,new T.SphereGeometry(.045,8,6),brass,-.27,1.71,-.73);
     for(const side of [-1,1]) {
       box(craft,jade,side*.253,.43,-.21,.025,.12,.32);
       const rail=box(craft,timber,side*.32,.39,.1,.032,.045,.96);rail.rotation.y=side*.06;
@@ -659,6 +668,9 @@ export function makeScene(root) {
     h.body.position.y=Math.abs(step)*.041;
     h.feet[0].position.z=step*.10; h.feet[1].position.z=-step*.10;
   }
+  const homeModels=createHomesteadScene({T,scene,group,box,geom,cyl,mat,glow,pavilion,roof,lantern,courier,stand});
+  const homeWalk={active:false,x:26,z:28.55,h:0,target:null};
+  let homeData=null,exploring=false,expeditionView={kind:null,combat:null,salvageDone:false};
   const mark = new T.Vector3(), look=new T.Vector3(), cameraDirection=new T.Vector3();
   const preset={home:[-.21,.55,0,-5.65,1.58],fort:[.27,.28,2.8,-14,1.14],atlas:[-.26,.96,0,-6,2.48],pier:[-.46,.42,0,2.55,.37]};
   const swim={active:false,diving:false,x:-2,z:6.1,h:0,target:null};
@@ -693,13 +705,21 @@ export function makeScene(root) {
   const clockLabel=root.querySelector('[data-camera=sun]');
   function view(which, stopIndex) {
     const wasInside=inside;
-    targetY=which==='fort'?4.42:which==='home'?2.28:.45;
-    inside=which==='court';helm.active=which==='sail';
+    targetY=which==='fort'?4.42:which==='home'?2.28:which==='homestead'?.66:.45;
+    inside=which==='court';exploring=which==='expedition';helm.active=which==='sail'||exploring;
+    homeWalk.active=which==='homestead';homeModels.setActivity(helm.active?'expedition':homeWalk.active?'homestead':'roam');
     if(diver.parent!==scene)scene.add(diver);
     swim.active=which==='swim';swim.diving=false;swim.target=null;
     helm.target=null;helm.steer=helm.thrust=0;
     tracking=which==='follow';
-    if(swim.active){
+    if(homeWalk.active){
+      captain.x=homesteadDock.x;captain.z=homesteadDock.z+1.4;captain.h=0;
+      Object.assign(homeWalk,{x:26,z:28.55,h:0,target:null});
+      goal=[.12,.53,homesteadGround.x,homesteadGround.z,.37];pose=[...goal];camDirty=true;
+    } else if(exploring){
+      captain.x=expeditionPoint.x;captain.z=expeditionPoint.z;captain.h=Math.PI;
+      goal=[captain.h+Math.PI,.50,captain.x,captain.z,.56];pose=[...goal];camDirty=true;
+    } else if(swim.active){
       const {x,z}=diveSites[stopIndex]||diveSites.swim;
       Object.assign(swim,{x,z,h:0,depth:0,velocity:0,cruise:0});
       diver.rotation.set(0,0,0,'YXZ');
@@ -823,6 +843,13 @@ export function makeScene(root) {
     clockLabel.setAttribute('aria-pressed',String(clock.skipHours>0?skyAt(clock.worldHour+clock.skipHours).night>.5:duskLevel>.5));
     stepFleet(fleet,dt,water,helm,pose[0]);
     if(helm.active) {goal[2]=captain.x;goal[3]=captain.z;}
+    if(homeWalk.active){
+      homesteadStep(homeWalk,dt,pose[0],helm,homeData?.houseStage||0);
+      goal[2]=homeWalk.x;goal[3]=homeWalk.z;
+    }
+    if(homeData)homeModels.sync(homeData,Date.now());
+    homeModels.update(time,dt,{activity:helm.active?'expedition':homeWalk.active?'homestead':'roam',
+      ...expeditionView,captain,tide});
     leader.person.visible=!swim.active;
     diver.visible=swim.active;
     if(swim.active) {
@@ -923,8 +950,17 @@ export function makeScene(root) {
     });
     const [x,z] = position;
     const onLanding=z< -3.4 ? .79 : z<1.25 && Math.abs(x)>2 ? .81 : .66;
-    stand(leader,x,onLanding,z,heading,traveling?Math.sin(time*17):0);
-    if(helm.active) stand(leader,captain.x,.36+tide(captain.x,captain.z),captain.z,captain.h);
+    if(helm.active) {
+      const craft=boats.at(-1);
+      if(leader.person.parent!==craft)craft.add(leader.person);
+      stand(leader,.06,.33,-.68,0);
+    } else if(homeWalk.active) {
+      if(leader.person.parent!==scene)scene.add(leader.person);
+      stand(leader,homeWalk.x,.67,homeWalk.z,homeWalk.h,Math.sin(time*11)*(homeWalk.target||helm.thrust||helm.stickX||helm.stickY?1:0));
+    } else {
+      if(leader.person.parent!==scene)scene.add(leader.person);
+      stand(leader,x,onLanding,z,heading,traveling?Math.sin(time*17):0);
+    }
     if(inside) {
       let direction=Math.PI,walking=false;
       if(avatar.dest){
@@ -989,13 +1025,14 @@ export function makeScene(root) {
       const species=reef.identify(ray.ray);
       if(species)return {species};
     }
-    ground.constant=swim.diving?swim.depth+1:0;
+    ground.constant=swim.diving?swim.depth+1:homeWalk.active?-.66:0;
     if(!ray.ray.intersectPlane(ground,hit)) return false;
     if(swim.active){
       swim.target=swimPoint(hit.x,hit.z);
       return false;
     }
     if(inside) {avatar.dest=hallPoint(hit.x-roomX,hit.z);return false;}
+    if(homeWalk.active){homeWalk.target=[hit.x,hit.z];return false;}
     if(helm.active){if(water(hit.x,hit.z))helm.target=[hit.x,hit.z];return false;}
     if(Math.abs(hit.x)>30 || Math.abs(hit.z)>30) return false;
     ripple(hit.x,hit.z,time);
@@ -1018,7 +1055,11 @@ export function makeScene(root) {
     get seaState(){return swell===0?'静海':swell<.55?'微浪':swell<1.5?'涌浪':'风浪';},
     zoom:ratio=>{tracking=false;goal[4]=T.MathUtils.clamp(goal[4]*ratio,.19,2.5);},
     helm,station:i=>{const s=courtStations[i];avatar.dest=[s.x,s.z];},
+    homestead:homeWalk,
+    syncHomestead:home=>{homeData=home;homeModels.sync(home,Date.now());},
+    expeditionState:(kind,combat,salvageDone=false,loot)=>{expeditionView={kind,combat,salvageDone,loot};},
+    openWater:water,
     atStation:i=>Math.hypot(avatar.x-courtStations[i].x,avatar.z-courtStations[i].z)<.22,
-    sailing:()=>({x:captain.x,z:captain.z,blocked:captain.blocked}),
+    sailing:()=>({x:captain.x,z:captain.z,h:captain.h,blocked:captain.blocked}),
     initialNight,dusk:value=>{clock.skipHours=((value?23:11)-clock.worldHour+24)%24;}, canvas:renderer.domElement };
 }

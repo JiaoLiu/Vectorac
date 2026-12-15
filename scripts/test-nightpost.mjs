@@ -1,14 +1,23 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import * as T from 'three';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { cards, cardById, harborRoutes, jobs, parallelPrints, routes } from '../site/.vuepress/components/nightpost/catalog.mjs';
 import { FINALE_ODDS, collectPack, deliver, finaleBand, initialState, isCollected, loadState, markRevealed, openPack, readFishCounts, recordCatch } from '../site/.vuepress/components/nightpost/rules.mjs';
 import { FISH_TENSION_WARNING, SHOAL_BONUS, castLine, fisheries, fishSpecies, hookFish, stepFishing } from '../site/.vuepress/components/nightpost/harbor-activities.mjs';
-import { advanceClock,courtAction,courtStations,createFleet,dolphinTrack,dolphinWaters,fortGround,hallPoint,localHour,mainGround,mountainGrounds,navigable,northRoad,onGround,orchardRoad,skyAt,stepFleet } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
+import { advanceClock,courtAction,courtStations,createFleet,dolphinTrack,dolphinWaters,expeditionPoint,fortGround,hallPoint,homesteadDock,homesteadGround,homesteadHouse,homesteadNpc,homesteadPlots,homesteadPoint,homesteadStep,localHour,mainGround,mountainPeaks,navigable,northRoad,onGround,orchardRoad,skyAt,stepFleet,waterlineCoast } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
 import { climates,collectRelic,observeFish,reefFish,relics,setHour,swimStep,weatherAt } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
 import { bedDepth,depthStep,diveLimit,diveSites,gates,passGate,swimPoint } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
 import { makeWater,waveField } from '../site/.vuepress/components/nightpost/harbor-water.mjs';
+import * as home from '../site/.vuepress/components/nightpost/homestead-rules.mjs';
+import { initialHomestead,sanitizeHomestead } from '../site/.vuepress/components/nightpost/homestead-state.mjs';
+
+const mountainCoasts=mountainPeaks.map(m=>{
+  const geometry=new T.IcosahedronGeometry(1,1),mesh=new T.Mesh(geometry);
+  mesh.position.set(m.x,m.y,m.z);mesh.scale.set(m.sx,m.sy,m.sz);mesh.rotation.set(...m.rotation);mesh.updateMatrix();
+  const coast=waterlineCoast(geometry,mesh.matrix.elements);geometry.dispose();return coast;
+});
 
 test('sea calms completely on foggy and windless days, even after a storm',()=>{
   const sea=waveField(),fog=weatherAt(7,20800,2);
@@ -73,14 +82,39 @@ test('analog helm turns to face screen direction before advancing, still checks 
   assert.equal(boat.z,z);
 });
 
-test('mountain ranges are solid and stop a ship sailing at full throttle',()=>{
-  const mountain=mountainGrounds[0];
-  assert.equal(navigable(mountain.x,mountain.z,mountainGrounds),false);
-  assert.equal(navigable(0,20,mountainGrounds),true);
-  const boat={x:mountain.x,z:mountain.z+mountain.sz+6,h:Math.PI,player:true};
-  for(let i=0;i<50;i++)stepFleet([boat],.1,(x,z)=>navigable(x,z,mountainGrounds),{active:true,thrust:1});
+test('real mountain waterlines stop hulls on every side without filling open water',()=>{
+  for(const [i,mountain] of mountainPeaks.entries()) {
+    assert.equal(navigable(mountain.x,mountain.z,mountainCoasts),false);
+    for(let n=0;n<32;n++)assert.ok(Number.isFinite(mountainCoasts[i].outline(n*Math.PI/16)));
+  }
+  assert.equal(navigable(0,20,mountainCoasts),true);
+  const mountain=mountainPeaks[0],boat={x:mountain.x,z:mountain.z+mountain.sz+6,h:Math.PI,player:true};
+  for(let i=0;i<50;i++)stepFleet([boat],.1,(x,z)=>navigable(x,z,mountainCoasts),{active:true,thrust:1});
   assert.ok(boat.blocked);
-  assert.ok(boat.z>mountain.z+mountain.sz+1);
+  assert.ok(boat.z>mountain.z+1);
+});
+
+test('a ship can follow the real winding channel between mountain ranges',()=>{
+  const coasts=mountainCoasts.slice(5),route=[[15.5,-38],[15.5,-37],[14.9,-36.5],[14.3,-35.8],[13,-34.5],[12,-32]];
+  assert.ok(route.every(([x,z])=>navigable(x,z,coasts)));
+  const boat={x:16.5,z:-40,h:-.4,player:true},helm={active:true,target:route[0]};
+  let leg=0;
+  for(let i=0;i<1200&&leg<route.length;i++) {
+    if(Math.hypot(boat.x-route[leg][0],boat.z-route[leg][1])<.4){leg++;if(leg<route.length)helm.target=route[leg];}
+    else stepFleet([boat],.05,(x,z)=>navigable(x,z,coasts),helm);
+  }
+  assert.equal(leg,route.length);
+  assert.ok(boat.z>-32.5);
+});
+
+test('shallows wrap around the back of distant mountains too',()=>{
+  const mountain=mountainCoasts[7],sea=makeWater([mountain]);
+  const front=mountain.z+mountain.outline(Math.PI/2)+.5,back=mountain.z-mountain.outline(-Math.PI/2)-.5;
+  assert.ok(back<-38,'regression covers the mountain side beyond the old water field');
+  assert.ok(sea.distanceAt(mountain.x,front)<1);
+  assert.ok(sea.distanceAt(mountain.x,back)<1);
+  assert.equal(sea.distanceAt(mountain.x,back-20),13);
+  sea.mesh.material.dispose();sea.mesh.geometry.dispose();sea.dispose();
 });
 
 test('deep water gates require proximity and depth, each rewards once',()=>{
@@ -191,7 +225,7 @@ test('four vessels keep hull clearance running toward each other, including a ma
 function gameCoasts(){
   const coasts=[],add=(x,z,sx,sz,variant)=>coasts.push({x,z,sx,sz,
     outline:angle=>1.11*(1+.075*Math.sin(angle*3+variant)+.049*Math.cos(angle*7+variant))});
-  for(const g of [mainGround,fortGround])add(g.x,g.z,g.sx,g.sz,g.variant);
+  for(const g of [mainGround,fortGround,homesteadGround])add(g.x,g.z,g.sx,g.sz,g.variant);
   add(-15.5,-3,1.35,1.09,4);
   add(14.6,-9.2,1.6,1.43,5);add(3.8,9.4,1.12,.92,6);add(-5.1,-.7,2.35,1.87,0);
   add(0,-4.3,2.26,1.74,1);add(5.15,-.05,2.16,1.83,2);
@@ -245,6 +279,29 @@ test('new land streets and castle stations fall within their playable areas',()=
     assert.ok(onGround(p,mainGround)||onGround(p,fortGround));
   for(const {x,z} of courtStations)assert.deepEqual(hallPoint(x,z),[x,z]);
   assert.ok(Math.hypot(courtStations[2].x-courtStations[0].x,courtStations[2].z-courtStations[0].z)>8);
+});
+test('homestead resources, plots and residents stand on the walkable island',()=>{
+  const points=[...Object.values(home.RESOURCE_NODES),...Object.values(homesteadPlots),...Object.values(homesteadNpc)];
+  for(const {x,z} of points)assert.deepEqual(homesteadPoint(x,z,3),[x,z]);
+  const walker={x:26,z:28.55,target:[60,60]};
+  for(let i=0;i<100;i++)homesteadStep(walker,.05,0,{});
+  const radius=Math.hypot((walker.x-homesteadGround.x)/homesteadGround.sx,(walker.z-homesteadGround.z)/homesteadGround.sz);
+  assert.ok(radius<=.790001);
+  Object.assign(walker,{x:26,z:27,target:[homesteadHouse.x,homesteadHouse.z]});
+  for(let i=0;i<100;i++)homesteadStep(walker,.05,0,{});
+  assert.ok(Math.hypot(walker.x-homesteadHouse.x,walker.z-homesteadHouse.z)>=1.17999);
+  Object.assign(walker,{x:homesteadHouse.x,z:homesteadHouse.z,target:null});
+  homesteadStep(walker,.05,0,{});
+  assert.ok(Math.hypot(walker.x-homesteadHouse.x,walker.z-homesteadHouse.z)>=1.17999);
+});
+test('the homestead dock and expedition water remain reachable by the postal boat',()=>{
+  const coasts=gameCoasts();
+  assert.ok(navigable(homesteadDock.x,homesteadDock.z,coasts));
+  assert.ok(navigable(expeditionPoint.x,expeditionPoint.z,coasts));
+  const boat={...homesteadDock,h:0,player:true};
+  for(let i=0;i<1000&&Math.hypot(boat.x-expeditionPoint.x,boat.z-expeditionPoint.z)>.3;i++)
+    stepFleet([boat],.05,(x,z)=>navigable(x,z,coasts),{active:true,target:[expeditionPoint.x,expeditionPoint.z]});
+  assert.ok(Math.hypot(boat.x-expeditionPoint.x,boat.z-expeditionPoint.z)<.4);
 });
 test('daylight travels continuously through twilight, and castle rewards survive reload without doubling',()=>{
   assert.equal(skyAt(12).night,0); assert.equal(skyAt(0).night,1);
@@ -489,4 +546,171 @@ test('known duplicates accumulate counts and wax exactly once', () => {
   assert.ok(s.pending.items.every(item => !item.fresh && s.owned[item.id] === 2));
   assert.equal(s.wax, 5);
   assert.deepEqual(loadState('not json'), initialState());
+});
+
+const stockedHomestead = (stage = 1) => {
+  const base = initialHomestead();
+  return {...initialState(),homestead:{...base,houseStage:stage,
+    inventory:Object.fromEntries(Object.keys(base.inventory).map(id=>[id,100]))}};
+};
+
+test('v1 saves migrate once without touching cards, fish, reef, castle or pending packs',()=>{
+  const pending={items:['LM-01','CY-02','LM-03','CY-05-S','HR-01'].map(id=>({id,fresh:true,wax:0})),torn:false,flipped:[0]};
+  const legacy={version:1,stamps:80,wax:3,deliveries:2,opened:1,owned:{'LM-01':2},pending,
+    fish:{silver:2},reefMarks:5,reefSeen:{coral:true},gates:1,reefLit:true,towerStep:3};
+  const migrated=loadState(JSON.stringify(legacy));
+  assert.equal(migrated.version,2);
+  assert.deepEqual(migrated.homestead,initialHomestead());
+  for(const key of ['stamps','wax','deliveries','opened','owned','pending','fish','reefMarks','reefSeen','gates','reefLit','towerStep'])
+    assert.deepEqual(migrated[key],legacy[key]);
+  assert.deepEqual(loadState(JSON.stringify(migrated)),migrated);
+});
+
+test('homestead cleaning removes unknown IDs, negative amounts and conflicting plots only',()=>{
+  const raw=initialHomestead();
+  raw.houseStage=3;raw.inventory.wood=-4;raw.inventory.stone=12.5;raw.inventory.crystal=7;raw.inventory.unknown=99;
+  raw.tools.axe=9;raw.tools.pick=2;
+  raw.facilities={'plot-a':{facilityId:'farm',level:1},'plot-b':{facilityId:'farm',level:1},
+    'plot-c':{facilityId:'unknown',level:1},'plot-d':{facilityId:'coop',level:1}};
+  raw.nodes={'wood-a':{respawnAt:5000},bad:{respawnAt:1},'stone-a':{respawnAt:-2}};
+  raw.crops={'soil-a':{cropId:'turnip',plantedAt:100},'soil-b':{cropId:'bad',plantedAt:100}};
+  raw.animals={'hen-a':{fedAt:100,readyAt:50},'hen-b':{fedAt:100,readyAt:200}};
+  raw.commissions.completed={'first-meal':true,bad:true};
+  const clean=sanitizeHomestead(raw);
+  assert.equal(clean.inventory.wood,0);assert.equal(clean.inventory.stone,0);assert.equal(clean.inventory.crystal,7);
+  assert.equal(clean.inventory.unknown,undefined);assert.equal(clean.tools.axe,0);assert.equal(clean.tools.pick,2);
+  assert.deepEqual(Object.keys(clean.facilities),['plot-a','plot-d']);
+  assert.deepEqual(clean.nodes,{'wood-a':{respawnAt:5000}});
+  assert.deepEqual(clean.crops,{'soil-a':{cropId:'turnip',plantedAt:100}});
+  assert.deepEqual(clean.animals,{'hen-b':{fedAt:100,readyAt:200}});
+  assert.deepEqual(clean.commissions.completed,{'first-meal':true});
+});
+
+test('gathering checks range, cooldown and regeneration while tools increase real yield',()=>{
+  let state=initialState(),node=home.RESOURCE_NODES['wood-a'];
+  assert.equal(home.gatherNode(state,'bad',1000,node),null);
+  assert.equal(home.gatherNode(state,'wood-a',1000,{x:0,z:0}),null);
+  state=home.gatherNode(state,'wood-a',1000,node);
+  assert.equal(state.homestead.inventory.wood,4);
+  assert.equal(home.gatherNode(state,'wood-a',1000,node),null);
+  assert.equal(home.gatherNode(state,'wood-a',20000,node),null);
+  state={...state,homestead:{...state.homestead,tools:{...state.homestead.tools,axe:2}}};
+  state=home.gatherNode(state,'wood-a',21000,node);
+  assert.equal(state.homestead.inventory.wood,10);
+  assert.equal(home.gatherNode(state,'wood-b',21000,home.RESOURCE_NODES['wood-b']),null,'global action interval blocks double taps');
+});
+
+test('building and crafting are atomic, staged and cannot duplicate occupied facilities',()=>{
+  assert.equal(home.buildHouse(initialState()),null);
+  let state=stockedHomestead(0),before=state.homestead.inventory.wood;
+  state=home.buildHouse(state);assert.equal(state.homestead.houseStage,1);
+  assert.equal(state.homestead.inventory.wood,before-home.HOUSE_COSTS[1].wood);
+  assert.equal(home.craftTool(state,'harpoon'),null,'a workbench is required');
+  state=home.placeFacility(state,'plot-a','workbench');
+  assert.equal(home.placeFacility(state,'plot-a','farm'),null);
+  assert.equal(home.placeFacility(state,'plot-b','workbench'),null);
+  state=home.craftTool(state,'harpoon');assert.equal(state.homestead.tools.harpoon,1);
+  const inventory=state.homestead.inventory;
+  assert.equal(home.placeFacility(state,'plot-b','unknown'),null);
+  assert.deepEqual(state.homestead.inventory,inventory);
+  state=home.buildHouse(state);state=home.placeFacility(state,'plot-b','farm');state=home.placeFacility(state,'plot-c','coop');
+  assert.equal(state.homestead.houseStage,2);assert.equal(Object.keys(state.homestead.facilities).length,3);
+  assert.equal(home.buildHouse({...state,homestead:{...state.homestead,inventory:{...state.homestead.inventory,crystal:0}}}),null);
+  state=home.buildHouse(state);
+  assert.equal(state.homestead.houseStage,3);assert.equal(home.buildHouse(state),null);
+});
+
+test('crops grow offline and hens cannot be fed or harvested twice',()=>{
+  let state=stockedHomestead(2);
+  state=home.placeFacility(state,'plot-a','farm');state=home.placeFacility(state,'plot-b','coop');
+  state=home.plantCrop(state,'soil-a','turnip',1000);
+  assert.equal(home.plantCrop(state,'soil-a','wheat',1000),null);
+  assert.equal(home.harvestCrop(state,'soil-a',45_999),null);
+  const before=state.homestead.inventory.turnip;
+  state=home.harvestCrop(state,'soil-a',46_000);assert.equal(state.homestead.inventory.turnip,before+3);
+  assert.equal(home.harvestCrop(state,'soil-a',46_000),null);
+  state=home.feedHen(state,'hen-a',50_000);assert.equal(home.feedHen(state,'hen-a',50_001),null);
+  assert.equal(home.collectEgg(state,'hen-a',94_999),null);
+  const eggs=state.homestead.inventory.egg;state=home.collectEgg(state,'hen-a',95_000);
+  assert.equal(state.homestead.inventory.egg,eggs+1);assert.equal(home.collectEgg(state,'hen-a',95_000),null);
+});
+
+test('commissions feed their rewards back into the final house and rotate expiring orders once',()=>{
+  let state=stockedHomestead(2);
+  state={...state,homestead:{...state.homestead,inventory:{...state.homestead.inventory,sharkTooth:0}}};
+  assert.equal(home.completeCommission(state,'clear-channel',1000),null,'shark proof is required');
+  state=home.completeCommission(state,'first-meal',1000);
+  assert.equal(state.homestead.inventory.crystal,101);assert.equal(state.stamps,90);
+  assert.equal(home.completeCommission(state,'first-meal',1000),null);
+  state={...state,homestead:{...state.homestead,inventory:{...state.homestead.inventory,sharkTooth:2}}};
+  state=home.completeCommission(state,'clear-channel',1001);
+  assert.equal(state.homestead.inventory.moonShard,101);assert.equal(state.stamps,150);
+  state=home.acceptRotation(state,2000);const offer=home.rotationOrder(state);
+  assert.ok(offer && offer.id==='rotation-0');assert.equal(home.acceptRotation(state,2000),null);
+  assert.equal(home.completeCommission(state,offer.id,offer.expiresAt+1),null);
+  state=home.completeCommission(state,offer.id,offer.expiresAt);
+  assert.equal(state.homestead.commissions.rotation,1);assert.equal(home.rotationOrder(state),null);
+  assert.equal(home.completeCommission(state,offer.id,offer.expiresAt),null);
+});
+
+test('expedition identity survives reload, rejects stale settlement and enforces cooldown',()=>{
+  let state=home.beginExpedition(initialState(),1000);
+  assert.deepEqual(state.homestead.expedition.active,{runId:1,kind:'shark'});
+  assert.deepEqual(loadState(JSON.stringify(state)).homestead.expedition.active,state.homestead.expedition.active);
+  assert.equal(home.settleExpedition(state,0,2000),null);
+  state=home.settleExpedition(state,1,2000);
+  assert.equal(state.homestead.inventory.sharkTooth,4);assert.equal(state.homestead.stats.sharks,1);
+  assert.equal(home.settleExpedition(state,1,2000),null);assert.equal(home.beginExpedition(state,2001),null);
+  state=home.beginExpedition(state,14_000);assert.equal(state.homestead.expedition.active.kind,'salvage');
+  state=home.settleExpedition(state,2,15_000);state=home.beginExpedition(state,28_000);
+  assert.equal(state.homestead.expedition.active.kind,'shark');
+});
+
+test('fresh save can engage a visible target without crafting or duplicating rewards',()=>{
+  const state=initialState(),ship={x:0,z:6,h:0};
+  assert.equal(home.nextEncounter(state.homestead),'shark');
+  assert.equal(state.homestead.expedition.active,null);
+  const water=(x,z)=>x<0 && z>6;
+  const point=home.encounterPoint(ship,water);
+  assert.ok(water(point.x,point.z));
+  assert.equal(home.encounterPoint(ship,()=>false),null);
+  const fight=home.createCombat('shark',state.homestead.tools.harpoon,ship);
+  fight.enemyX=point.x;fight.enemyZ=point.z;
+  for(let i=0;i<180&&!fight.result;i++)home.stepCombat(fight,.05,{playerX:0,playerZ:6,attack:true});
+  assert.equal(fight.result,'victory');
+  const next=home.settleExpedition(home.beginExpedition(state,1000),1,7500);
+  assert.equal(next.stamps,state.stamps+25);
+  assert.equal(home.nextEncounter(next.homestead),'salvage');
+  assert.equal(home.settleExpedition(next,1,8000),null);
+});
+
+test('approaching shark reaches striking distance before its first warning',()=>{
+  const combat=home.createCombat('shark',0);
+  const events=[];
+  for(let i=0;i<100;i++)events.push(...home.stepCombat(combat,.05,{playerX:0,playerZ:0}));
+  assert.ok(events.includes('warning')&&events.indexOf('hurt')>events.indexOf('warning'));
+});
+
+test('harpoon range, cooldown, telegraphs and dodge drive both real combat outcomes',()=>{
+  const combat=home.createCombat('shark',1,{x:0,z:0});
+  combat.enemyCooldown=99;
+  assert.deepEqual(home.stepCombat(combat,.05,{playerX:0,playerZ:0,attack:true}),['miss']);
+  combat.enemyZ=-5;combat.attackCooldown=0;
+  assert.ok(home.stepCombat(combat,.05,{playerX:0,playerZ:0,attack:true}).includes('hit'));
+  assert.equal(combat.enemyHp,5);
+  assert.ok(!home.stepCombat(combat,.05,{playerX:0,playerZ:0,attack:true}).includes('hit'),'attack cooldown prevents held-button hits');
+  combat.enemyCooldown=99;
+  while(!combat.result){combat.attackCooldown=0;home.stepCombat(combat,.05,{playerX:0,playerZ:0,attack:true});}
+  assert.equal(combat.result,'victory');
+
+  const dodged=home.createCombat('reef',2,{x:0,z:0});
+  dodged.enemyZ=-1;dodged.phase='windup';dodged.phaseTime=.01;
+  const events=home.stepCombat(dodged,.05,{playerX:0,playerZ:0,dodge:true});
+  assert.ok(events.includes('evaded'));assert.equal(dodged.playerHp,4);assert.ok(dodged.dodgeCooldown>2);
+  const hurt=home.createCombat('shark',1,{x:0,z:0});
+  hurt.enemyZ=-1;hurt.phase='windup';hurt.phaseTime=.01;
+  assert.ok(home.stepCombat(hurt,.05,{playerX:0,playerZ:0}).includes('hurt'));assert.equal(hurt.playerHp,3);
+  const beast=home.createCombat('reef',3,{x:0,z:0});beast.enemyZ=-4;beast.enemyCooldown=99;
+  while(!beast.result){beast.attackCooldown=0;home.stepCombat(beast,.05,{playerX:0,playerZ:0,attack:true});}
+  assert.equal(beast.result,'victory');assert.equal(beast.kind,'reef');
 });

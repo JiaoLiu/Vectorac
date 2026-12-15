@@ -2,7 +2,7 @@ import { cards, cardById, harborRoutes, jobs, parallelPrints, routes, tiers } fr
 import { collectPack, FINALE_ODDS, isCollected, PRICE, STORAGE_KEY, deliver, loadState, markRevealed, openPack, readFishCounts, recordCatch } from './rules.mjs';
 import { createAudio } from './audio.mjs';
 import { createShowcase, hasShowcase } from './showcase.mjs';
-import { harborMarkup, mountHarbor } from './harbor-layout.mjs';
+import { harborMarkup } from './harbor-markup.mjs';
 import { collectRelic, courtAction, observeFish, passGate } from './harbor-world.mjs';
 
 const main = document.querySelector('main');
@@ -51,7 +51,7 @@ let view = location.hash==='#island' ? 'jobs' : opensPeople ? 'album' : 'desk';
 let filter = opensPeople ? 'people' : 'all', albumRoute = 'all', wrong = '', busy = false;
 let compactDesk = state.opened > 0, deskNotice = '', stampGuide = false, albumPage = 0;
 const ALBUM_PAGE_SIZE = 24;
-let harbor, delivery, rewardFx;
+let harbor, delivery, rewardFx, homeRules, pendingHarborMode;
 const soundButton = document.querySelector('#sound');
 const musicButton = document.querySelector('#music');
 const islandMenu = document.querySelector('#island-menu');
@@ -347,6 +347,7 @@ function album() {
 
 function render() {
   stopReward();
+  pendingHarborMode = null;
   delivery = null;
   harbor?.dispose();
   harbor = null;
@@ -356,7 +357,19 @@ function render() {
   sync();
   const island = main.querySelector('.harbor');
   if (island) {
-    const map = harbor = mountHarbor(island, {
+    void import('./harbor-layout.mjs').then(({ mountHarbor }) => {
+      if (view !== 'jobs' || !island.isConnected) return;
+      const map = harbor = mountHarbor(island, {
+      getHomestead:()=>state.homestead,
+      homeAction(name,...args){
+        const allowed=['gatherNode','buildHouse','placeFacility','craftTool','plantCrop','harvestCrop','feedHen','collectEgg','acceptRotation','completeCommission','beginExpedition','settleExpedition'];
+        if(!homeRules||!allowed.includes(name))return null;
+        const next=homeRules[name](state,...args);
+        if(!next)return null;
+        persist(next);audio.play('seal');
+        main.querySelector('.letter [data-scroll-pack]').hidden=state.stamps<PRICE;
+        return next;
+      },
       getFish: () => state.fish || {},
       getReef:()=>({mask:state.reefMarks&7,lit:!!state.reefLit,seen:state.reefSeen||{},towerStep:state.towerStep||0,gates:state.gates||0}),
       crossGate(s){
@@ -400,9 +413,18 @@ function render() {
         return reward;
       },
     });
+    const requestedMode = pendingHarborMode;
+    pendingHarborMode = null;
+    if (requestedMode) map.mode(requestedMode);
     void import('./harbor.mjs').then(({ makeScene }) => {
       if (harbor === map) map.enable3D(makeScene);
     }).catch(() => {}); // Keep the animated chart if loading 3D fails.
+    void import('./homestead-rules.mjs').then(module => {
+      homeRules=module;if(harbor===map)map.enableHomestead(module);
+    }).catch(() => {});
+    }).catch(() => {
+      if (island.isConnected) announce('航海图加载失败，请刷新页面重试。');
+    });
   }
 }
 
@@ -671,7 +693,7 @@ document.addEventListener('click', event => {
     deskNotice = '';
     stampGuide = false;
     switchView('jobs');
-    main.querySelector('[data-harbor-mode="post"]')?.click();
+    pendingHarborMode = 'post';
   }
   else if (d.filter) { filter = d.filter; albumPage = 0; render(); }
   else if (d.albumRoute) { albumRoute = d.albumRoute; albumPage = 0; render(); }
