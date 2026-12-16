@@ -421,7 +421,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
   const boarding=root.querySelector('[data-boarding]');
   function canBoard(){
     if(!scene||!homePanel.hidden||!routes.hidden||!skyPanel.hidden)return false;
-    if(sailing())return nearDock(scene.sailing(),true)&&(!engaged||combat?.result||expeditionSettled);
+    if(sailing())return nearDock(scene.sailing(),true);
     return activity==='homestead'&&!combat&&nearDock(scene.homestead);
   }
   function clearEncounter(){
@@ -505,7 +505,9 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     if(!scene||!homeRules)return;
     const ship=scene.sailing(),time=Date.now();
     voyage.dataset.position=ship.x.toFixed(1)+' / '+ship.z.toFixed(1);
-    if(nearDock(ship,true)&&(!engaged||combat?.result||expeditionSettled)){
+    // Discovery also marks salvage as engaged. A safe harbor cancels runtime
+    // effects only: keep the unresolved run in the save, with no payout.
+    if(nearDock(ship,true)){
       if(combatKind)clearEncounter();
       title.textContent='家园栈桥';
       hint.textContent='向外海航行，或在这里下船';

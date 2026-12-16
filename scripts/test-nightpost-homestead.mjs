@@ -209,6 +209,9 @@ try {
   assert.deepEqual(browser.errors,[]);
   console.log('Touch aiming, cancel, wave, star and held attacks defeat the guardian and settle once.');
 
+  await evaluate(`(()=>{const s=JSON.parse(localStorage.getItem(${JSON.stringify(STORAGE_KEY)}));Object.assign(s.homestead.expedition,{nextRunId:2,active:null,cooldownUntil:0});localStorage.setItem(${JSON.stringify(STORAGE_KEY)},JSON.stringify(s));})()`);
+  await reload();
+  await waitFor('document.querySelector(".harbor")?.dataset.map==="live"');
   await tap('[data-atlas-toggle]');
   await tap('[data-route=homestead]');
   const position='document.querySelector(".voyage-panel").dataset.position';
@@ -228,11 +231,16 @@ try {
   await waitFor('document.querySelector(".harbor").dataset.activity==="sail"');
   assert.equal(await evaluate(position),'26.0 / 34.9');
   await key('W',true);await waitFor('!('+dock+')');await key('W',false);
+  await waitFor('document.querySelector("[data-world-title]").textContent.includes("漂浮物资")');
+  const pending=(await home()).expedition.active;
+  assert.equal(pending.kind,'salvage');
   assert.equal(await evaluate(input),'keyboard');
   assert.equal(await evaluate('document.querySelector(".voyage-stick").offsetWidth'),0);
   await key('S',true);await waitFor(dock);await key('S',false);
   await key('F',true);await key('F',false);
   await waitFor('document.querySelector(".harbor").dataset.activity==="homestead"');
+  assert.deepEqual((await home()).expedition.active,pending);
+  assert.equal((await stored()).stamps,110);
   await evaluate("Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[{connected:true,mapping:'standard',buttons:[],axes:[0,-1,0,0]}]})");
   await waitFor(input+'==="gamepad"');await waitFor('!('+dock+')');
   await touch('Start',ground);await touch('End',[]);await delay(200);
