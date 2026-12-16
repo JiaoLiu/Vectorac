@@ -1,6 +1,7 @@
 import { FISH_TENSION_WARNING, SHOAL_BONUS, castLine, fisheries, fishSpecies, hookFish, requiresRelease, stepFishing } from './harbor-activities.mjs';
 import { climates, courtStations, floorNames, fortGround, homeSites, houseDoor, nearDock, homesteadNpc, homesteadPlots, nearbySite, nearRelic, northRoad, onGround, orchardRoad, reefFish, relics, shrine } from './harbor-world.mjs';
 import { sights, stops } from './harbor-markup.mjs';
+import { FURNITURE } from './homestead-state.mjs';
 
 export const initial = [0, 3.6];
 export const paths = [
@@ -111,7 +112,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
         [{label:'挑战星阙守卫',detail:'晶石 ×1 · 邮票 +30',start:true}];
     }
     if(id==='house'){
-      if(h.houseStage===3)return [];
+      if(h.houseStage===3)return [{label:'进入小屋',detail:'参观 · 布置家具',enter:true}];
       return [{label:['建造地基','搭建主体','点亮新家'][h.houseStage],cost:r.HOUSE_COSTS[h.houseStage+1],action:'buildHouse'}];
     }
     const type=h.facilities[id]?.facilityId,choices=[];
@@ -152,7 +153,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     const p=scene.homestead,id=nearbySite(p),h=getHomestead();
     const busy=!homePanel.hidden||!routes.hidden||!skyPanel.hidden||!!combat;
     guide.hidden=busy;
-    const toHouse=id==='shrine'||(h.houseStage<3&&id!=='house');
+    const toHouse=id==='shrine'||(id!=='house'&&(h.houseStage<3||p.z>24));
     guide.value=toHouse?'house':'shrine';
     const label=toHouse?'前往主屋':'北境 · 挑战守卫';
     if(guide.textContent!==label)guide.textContent=label;
@@ -172,7 +173,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     const detail=short?'缺 '+short+' · 寻找':c.detail||homeRules.materialText(c.cost);
     siteBar.hidden=false;siteBar.dataset.site=id;
     siteBar.firstElementChild.hidden=siteBar.lastElementChild.hidden=choiceCount<2;
-    siteAct.disabled=!(c.start||c.action||c.walk);
+    siteAct.disabled=!(c.start||c.action||c.walk||c.enter);
     siteAct.toggleAttribute('data-missing',!!short);
     if(siteAct.firstElementChild.textContent!==c.label)siteAct.firstElementChild.textContent=c.label;
     if(siteAct.lastElementChild.textContent!==detail)siteAct.lastElementChild.textContent=detail;
@@ -181,6 +182,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     const c=siteChoice,p=scene.homestead;
     if(siteBar.hidden||!c||siteId!==nearbySite(p)||combat)return;
     if(c.walk)return walkToSite(c.walk);
+    if(c.enter&&getHomestead().houseStage===3)return mode('cabin');
     if(c.start)return startGuardian();
     if(c.need){
       if(c.need==='crystal')return walkToSite('shrine');
@@ -556,7 +558,8 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     const land=combatKind==='guardian';
     if(casting&&!casting.cancel)combat.aim={skill:casting.skill,...homeRules.spellTarget(combat,casting.skill,ship.x,ship.z,casting.aim)};
     const events=engaged?homeRules.stepCombat(combat,dt,{
-      playerX:ship.x,playerZ:ship.z,attack:attackQueued||firing!==null,dodge:dodgeQueued,...skillQueued,
+      playerX:ship.x,playerZ:ship.z,attack:attackQueued||firing!==null,dodge:dodgeQueued,
+      shotAim:mouseLocked()?scene.crosshair():null,...skillQueued,
     }):[];
     skillQueued=null;
     attackQueued=dodgeQueued=false;
@@ -775,8 +778,38 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     if(mode==='home') atlas.value='';
     if(motion.matches) draw(performance.now()); else schedule();
   }
+  const roomBar=root.querySelector('.room-tools'),roomOptions=roomBar.querySelector('[data-room-options]');
+  let slot=-1;
+  function selectSlot(index){
+    slot=index;
+    roomOptions.hidden=slot<0;
+    root.toggleAttribute('data-decorating',slot>=0);
+    roomBar.querySelector('[data-room=edit]').textContent=slot<0?'布置':'完成';
+    scene?.editRoom(slot);
+    if(slot<0)return;
+    const item=getHomestead().room[slot];
+    roomOptions.querySelector('output').textContent=(slot+1)+' · '+(item?FURNITURE[item.id]:'空位')+' ｜ 点格换位';
+    for(const b of roomOptions.querySelectorAll('[data-furnish]'))b.setAttribute('aria-pressed',String(b.dataset.furnish===item?.id));
+    for(const b of roomOptions.querySelectorAll('[data-room]'))b.disabled=!item;
+  }
+  function decorate(button){
+    const action=button.dataset.room;
+    if(action==='exit')return mode('homestead','door');
+    if(action==='edit'){
+      releaseMouse();stopHelm();
+      return selectSlot(slot<0?5:-1);
+    }
+    if(slot<0)return;
+    const prev=getHomestead().room[slot];
+    const id=action==='clear'?null:action==='rotate'?prev?.id:button.dataset.furnish;
+    const turn=action==='rotate'?(prev.turn+1)%4:0;
+    if(homeAction('furnish',slot,id,turn))selectSlot(slot);
+  }
   function mode(next,site='swim') {
     if(flight && next!==activity) return;
+    if(slot>=0)selectSlot(-1);
+    roomBar.hidden=next!=='cabin';
+    if(!['court','cabin','sail','swim','homestead','expedition'].includes(next))releaseMouse();
     if(!flight&&next!==activity)clearReceipt();
     if(activity!==next) { person.hidden=true;recipient=null; }
     if(activity==='fish' && next!=='fish') {
@@ -792,7 +825,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     stopHelm();
     boarding.hidden=true;boarding.textContent=sailing()?'靠岸下船':'登船出海';
     station=-1;use.hidden=true;
-    voyage.hidden=!['court','sail','swim','homestead','expedition'].includes(next);
+    voyage.hidden=!['court','cabin','sail','swim','homestead','expedition'].includes(next);
     openHome(false);homeToggle.hidden=next!=='homestead';quick.hidden=true;gatherTarget=null;
     siteBar.hidden=guide.hidden=true;siteId=null;walkingToSite=false;
     expeditionPad.hidden=true;
@@ -830,6 +863,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     }
     else if(next==='roam' || next==='post') setCamera('home');
     positionLabels();
+    if(!voyage.hidden)captureMouse();
   }
   function select(route) {
     if(!scene) { mode('post'); return true; }
@@ -921,6 +955,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
   function control(event) {
     const button=event.target.closest('button');
     if(!button) return;
+    if(activity==='cabin'&&roomBar.contains(button)){decorate(button);return;}
     if(button===atlas){atlasOpen(routes.hidden);return;}
     if(button===boarding){
       if(canBoard())mode(sailing()?'homestead':'sail','dock');
@@ -1025,6 +1060,10 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
   }
   function down(event) {
     if(!routes.hidden || !skyPanel.hidden)return;
+    if(event.pointerType==='mouse'&&!voyage.hidden&&slot<0&&layer.requestPointerLock){
+      if(mouseLocked())return;
+      if(!lockFailed){captureMouse();return;}
+    }
     const secondary=event.pointerType==='mouse' && event.button===2 && activity==='roam';
     if(!scene || (!secondary && event.button!==0) || pointers.size>=2) return;
     pointers.set(event.pointerId,{x:event.clientX,y:event.clientY,startX:event.clientX,startY:event.clientY,start:event.timeStamp,moved:pointers.size>0 || secondary || stickId!==null || held.size>0,pan:secondary || event.shiftKey});
@@ -1065,6 +1104,11 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     pointers.delete(event.pointerId);
     if(!scene || !pointer || pointer.moved || event.timeStamp-pointer.start>500 || event.type!=='pointerup' || activity==='fish') return;
     const rect=layer.getBoundingClientRect(),x=event.clientX-rect.x,y=event.clientY-rect.y;
+    if(slot>=0){
+      const next=scene.roomAt(x,y);
+      if(next>=0)selectSlot(next);
+      return;
+    }
     if(combat&&!combat.result){
       const [u,v]=scene.project(combat.enemyX,combatKind==='guardian'?1.6:.45,combat.enemyZ);
       if(Math.hypot(u-x,v-y)<45){attackQueued=true;return;}
@@ -1129,8 +1173,58 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
   const stick=root.querySelector('.voyage-stick'),knob=stick.firstElementChild;
   const defaultInput=()=>navigator.maxTouchPoints||matchMedia('(any-pointer:coarse)').matches?'touch':'keyboard';
   root.dataset.input=defaultInput();
+  let lockFailed=false,lockPending=false;
+  const mouseLocked=()=>document.pointerLockElement===layer;
+  function captureMouse(){
+    if(!layer.requestPointerLock||mouseLocked()||lockPending||root.dataset.input!=='keyboard'||slot>=0||voyage.hidden)return;
+    lockPending=true;
+    try {
+      layer.requestPointerLock()?.catch(lockError);
+    }catch {lockError();}
+  }
+  function lockError(){
+    lockFailed=true;lockPending=false;
+    if(!closed&&!voyage.hidden)hint.textContent='未锁定鼠标 · 拖动转向';
+  }
+  function releaseMouse(){
+    if(mouseLocked())document.exitPointerLock();
+    root.removeAttribute('data-look');root.removeAttribute('data-scope');
+    scene?.mouseView(false,false);
+  }
+  document.addEventListener('pointerlockerror',lockError,options);
+  document.addEventListener('pointerlockchange',()=>{
+    lockPending=false;
+    if(!mouseLocked()){
+      if(root.hasAttribute('data-look')){releaseMouse();stopHelm();}
+      return;
+    }
+    if(voyage.hidden||slot>=0||root.dataset.input!=='keyboard'){releaseMouse();return;}
+    lockFailed=false;
+    root.dataset.look='';
+    scene.mouseView(true,false);
+  },options);
+  document.addEventListener('mousemove',e=>{
+    if(!mouseLocked()||!scene)return;
+    const speed=root.hasAttribute('data-scope')?.26:.49;
+    scene.orbit(e.movementX*speed,e.movementY*speed);
+  },options);
+  document.addEventListener('mousedown',e=>{
+    if(!mouseLocked())return;
+    if(e.button===2){
+      root.dataset.scope='';scene.mouseView(true,true);
+    }else if(e.button===0&&combat&&!combat.result){
+      firing='mouse';attackQueued=true;
+    }
+  },options);
+  document.addEventListener('mouseup',e=>{
+    if(e.button===0&&firing==='mouse')firing=null;
+    if(e.button===2&&mouseLocked()){
+      root.removeAttribute('data-scope');scene.mouseView(true,false);
+    }
+  },options);
   function selectInput(next){
     if(next===root.dataset.input)return;
+    if(next!=='keyboard')releaseMouse();
     stopHelm();
     root.dataset.input=next;
   }
@@ -1182,19 +1276,25 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     if(held.delete(e.pointerId))drive();
   },options);
   function interactNear(){
+    if(activity==='cabin'){mode('homestead','door');return;}
     const action=[boarding,siteAct,quick,use,pickup,retryButton].find(b=>!b.disabled&&b.getClientRects().length);
     action?.click();
   }
   document.addEventListener('keydown',e=>{
-    if(voyage.hidden||e.ctrlKey||e.metaKey||e.altKey||e.target.matches('select,input,textarea'))return;
+    if(voyage.hidden||slot>=0||e.ctrlKey||e.metaKey||e.altKey||e.target.matches('select,input,textarea'))return;
+    if(activity==='cabin'&&e.code==='KeyB'&&!e.repeat){decorate(roomBar.querySelector('[data-room=edit]'));return;}
     const skill=combat&&!combat.result&&({Space:'attack',ShiftLeft:'dodge',ShiftRight:'dodge',KeyQ:'wave',KeyE:'star'})[e.code];
     const dir=keyMap[e.key.length===1?e.key.toLowerCase():e.key];
     if(!skill&&!dir&&e.code!=='KeyF')return;
     e.preventDefault();
     if(e.repeat)return;
     selectInput('keyboard');
-    if(e.code==='KeyF'){interactNear();return;}
-    if(skill){queueSkill(skill);if(skill==='attack')firing='keyboard';return;}
+    if(e.code==='KeyF'){
+      if(!expeditionPad.hidden&&!salvageButton.hidden)salvageHolding=true;
+      else interactNear();
+      return;
+    }
+    if(skill){queueSkill(skill,mouseLocked()?scene.crosshair():null);if(skill==='attack')firing='keyboard';return;}
     if(activity!=='swim'&&(dir==='rise'||dir==='sink'))return;
     held.set(e.code,dir);drive();
   },options);
@@ -1238,11 +1338,13 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     else if(pressed&1)interactNear();
   }
   document.addEventListener('keyup',e=>{if(held.delete(e.code))drive();},options);
+  document.addEventListener('keyup',e=>{if(e.code==='KeyF'&&root.dataset.input==='keyboard')salvageHolding=false;},options);
   document.addEventListener('keyup',e=>{if(e.code==='Space'&&firing==='keyboard')firing=null;},options);
   function stopHelm(){
     resetCast();
     held.clear();releaseStick();pointers.clear();attackQueued=dodgeQueued=salvageHolding=false;salvageId=null;
     if(scene)scene.swim.cruise=0;
+    if(mouseLocked()){root.removeAttribute('data-scope');scene?.mouseView(true,false);}
     drive();
   }
   window.addEventListener('orientationchange',stopHelm,options);
@@ -1288,9 +1390,12 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
   window.addEventListener('blur',()=>{holding=false;},options);
   document.addEventListener('keydown',event=>{
     if(event.key!=='Escape')return;
+    if(mouseLocked()){releaseMouse();stopHelm();return;}
+    if(slot>=0){selectSlot(-1);return;}
     if(!homePanel.hidden){openHome(false);homeToggle.focus();return;}
     if(!routes.hidden){atlasOpen(false);atlas.focus();return;}
     if(!skyPanel.hidden){skyOpen(false);return;}
+    if(!voyage.hidden&&root.dataset.input==='keyboard')return;
     mode('roam');
   },options);
   layer.addEventListener('pointerdown',down,options);
@@ -1367,6 +1472,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     },
     dispose() {
       if(closed) return;
+      releaseMouse();
       clearReceipt();
       cancelAnimationFrame(fishFrame);
       closed=true;makeScene=null;events.abort();settle(false);clearInterval(clockRefresh);cancelAnimationFrame(frame);resize.disconnect();intersection.disconnect();

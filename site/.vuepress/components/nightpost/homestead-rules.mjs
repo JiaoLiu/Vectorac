@@ -1,10 +1,19 @@
 import {
   ANIMAL_IDS, COMMISSION_IDS, CROP_IDS, FACILITY_IDS, FACILITY_STAGE, ITEM_IDS,
-  NODE_IDS, PLOT_IDS, SOIL_IDS, TOOL_IDS, expeditionKind,
+  NODE_IDS, PLOT_IDS, SOIL_IDS, TOOL_IDS, expeditionKind, validItem, validSlot,
 } from './homestead-state.mjs';
 import { shrine } from './harbor-world.mjs';
 
 export { ANIMAL_IDS, FACILITY_STAGE, PLOT_IDS, SOIL_IDS };
+
+export function furnish(state,slot,id,turn=0){
+  const home=state.homestead;
+  if(home.houseStage!==3||!validSlot(slot)||(id!==null&&!validItem(id,turn)))return null;
+  const room={...home.room};
+  if(id===null)delete room[slot];
+  else room[slot]={id,turn};
+  return {...state,homestead:{...home,room}};
+}
 
 export const ITEM_NAMES = {
   wood:'木材',stone:'石料',fiber:'纤维',crystal:'晶石',sharkTooth:'鲨鱼牙',
@@ -356,9 +365,10 @@ export function stepCombat(combat,dt,input = {}) {
   if(combat.result)return events;
   if (input.attack && combat.attackCooldown <= 0) {
     combat.attackCooldown = land?.65:combat.toolLevel ? .75 : 1;
-    if (range <= (land?3.7:6)) {
+    if (input.shotAim || range <= (land?3.7:6)) {
       const damage=Math.max(1,combat.toolLevel)+(combat.charged?2:0);
-      launch(combat,'attack',px,pz,combat.enemyX,combat.enemyZ,land?7:9,range+.1,damage);
+      const target=input.shotAim?{x:px+input.shotAim.x,z:pz+input.shotAim.z}:{x:combat.enemyX,z:combat.enemyZ};
+      launch(combat,'attack',px,pz,target.x,target.z,land?7:9,input.shotAim?(land?3.7:6):range+.1,damage);
       combat.charged=false;
       events.push('launch');
     } else events.push('miss');

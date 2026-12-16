@@ -291,10 +291,11 @@ export function createHomesteadScene({T,scene,group,box,geom,cyl,mat,glow,pavili
   }
   function update(time,dt,context={}){
     lastContext=context;if(context.activity)activity=context.activity;applyVisibility();
+    // Reset position even when leaving the island during an attack.
+    guardian.position.set(shrine.x,sleeping?1.03:1.69+.1*Math.sin(time*2),shrine.z);
+    guardian.scale.setScalar(sleeping?.57:1);
     if(activity==='homestead'){
       plan.position.y=.75+Math.sin(time*2)*.09;
-      guardian.visible=!sleeping;
-      guardian.position.y=1.69+.1*Math.sin(time*2);
       guardian.rotation.y=Math.atan2(context.captain.x-shrine.x,context.captain.z-shrine.z);
       arms.forEach((arm,i)=>arm.rotation.x=context.combat?.phase==='windup'?2.2:.2*Math.sin(time*3+i));
       const u=(Math.sin(time*.42)+1)/2,direction=Math.cos(time*.42)>0?Math.PI/2:-Math.PI/2;
@@ -350,7 +351,7 @@ export function createHomesteadScene({T,scene,group,box,geom,cyl,mat,glow,pavili
     const progress=winding?Math.max(0,Math.min(1,1-combat.phaseTime/duration)):0;
     if(!context.immediate){
       const surge=combat.phase==='recover'?Math.sin(combat.phaseTime/.6*Math.PI):0;
-      model.translateZ(surge*.68-progress*.23);
+      model.translateZ((surge*.68-progress*.23)*(land?.5:1));
     }
     tentacles.forEach((t,i)=>{const slam=combat.phase==='recover'?Math.sin((1-combat.phaseTime/.6)*Math.PI):0;t.rotation.x=Math.sin(time*3+i)*.1-progress*.65+slam*.9;});
     reefCore.material.opacity=.5+.2*Math.sin(time*3);

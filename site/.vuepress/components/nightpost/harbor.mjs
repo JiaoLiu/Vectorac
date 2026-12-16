@@ -10,6 +10,8 @@ import { fisheries, fishSpecies } from './harbor-activities.mjs';
 import { fishMesh } from './harbor-models.mjs';
 import { advanceClock, courtStations, createFleet, dolphinWaters, expeditionPoint, fortGround, hallPoint, hallScale, homesteadDock, homesteadGround, localHour, mainGround, mountainPeaks, navigable, northRoad, orchardRoad, skyAt, stepFleet, waterlineCoast } from './harbor-world.mjs';
 import { createHomesteadScene } from './homestead-scene.mjs';
+import { createCabin } from './cabin.mjs';
+import { roomSlots } from './homestead-state.mjs';
 
 export function makeScene(root) {
   const layer = root.querySelector('.harbor-scene');
@@ -744,11 +746,18 @@ export function makeScene(root) {
   const sunset=new T.Color(0xe6a684);
   let width=0,height=0, pose=[...preset.home], goal=[...pose], tracking=false, duskLevel=+initialNight,camDirty=true;
   let lastTime=0,inside=false,aimY=2.28,targetY=2.28;
+  let cabin,inCabin=false,editSlot=-1,locked=false,aiming=false;
+  function crosshair(){
+    const range=T.MathUtils.clamp((1.11-pose[1])*5.6+.4,.4,6);
+    return {x:-Math.sin(pose[0])*range,z:-Math.cos(pose[0])*range};
+  }
   const clockLabel=root.querySelector('[data-camera=sun]');
   function view(which, stopIndex) {
     const wasInside=inside;
     targetY=which==='fort'?4.42:which==='home'?2.28:which==='homestead'?.66:.45;
-    inside=which==='court';exploring=which==='expedition';helm.active=which==='sail'||exploring;
+    inCabin=which==='cabin';editSlot=-1;
+    inside=which==='court'||inCabin;exploring=which==='expedition';helm.active=which==='sail'||exploring;
+    if(cabin)cabin.room.visible=inCabin;
     homeWalk.active=which==='homestead';homeModels.setActivity(helm.active?'expedition':homeWalk.active?'homestead':'roam');
     if(diver.parent!==scene)scene.add(diver);
     swim.active=which==='swim';swim.diving=false;swim.target=null;
@@ -757,6 +766,7 @@ export function makeScene(root) {
     if(homeWalk.active){
       captain.x=homesteadDock.x;captain.z=homesteadDock.z+1.4;captain.h=0;
       Object.assign(homeWalk,{x:homesteadDock.x,z:stopIndex==='dock'?homesteadDock.z-.55:28.55,h:Math.PI,target:null});
+      if(stopIndex==='door')homeWalk.z=26.55;
       goal=[.04,.61,homeWalk.x,homeWalk.z,.44];pose=[...goal];camDirty=true;
     } else if(exploring){
       captain.x=expeditionPoint.x;captain.z=expeditionPoint.z;captain.h=Math.PI;
@@ -767,10 +777,15 @@ export function makeScene(root) {
       diver.rotation.set(0,0,0,'YXZ');
       goal=[Math.PI,.33,swim.x,swim.z,.24];
     } else if(inside) {
-      floor=stopIndex??0;roomX=floorX(floor);
+      floor=inCabin?4:stopIndex??0;roomX=floorX(floor);
       upper.forEach((room,i)=>{room.visible=i+1===floor;});
       avatar.x=0;avatar.z=2.05*hallScale.z;avatar.dest=null;
       goal=[.02,floor?.52:.79,roomX,floor?0:avatar.z,floor?.84:.54];pose=[...goal];camDirty=true;
+      if(inCabin){
+        cabin??=createCabin({T,scene,group,box,cyl,geom,mat,glow},roomX);
+        Object.assign(avatar,{x:0,z:2.85,h:Math.PI});
+        goal=[.03,.69,roomX,0,.68];pose=[...goal];
+      }
     } else if(helm.active) {
       goal=[captain.h+Math.PI,.50,captain.x,captain.z,.62];
       if(stopIndex==='dock'){pose=[...goal];camDirty=true;}
@@ -792,6 +807,7 @@ export function makeScene(root) {
     if(wasInside && !inside) {pose=[...goal];camDirty=true;}
   }
   function orbit(dx,dy) {
+    if(editSlot>=0)return;
     tracking=false;
     const yaw=goal[0]-dx*.007;
     goal=[pose[0]+Math.atan2(Math.sin(yaw-pose[0]),Math.cos(yaw-pose[0])),
@@ -824,12 +840,24 @@ export function makeScene(root) {
     }
     if(!moving) return false;
     const [yaw,pitch,x,z,zoom]=pose;
-    const distance=swim.active?T.MathUtils.clamp(zoom*15,2.9,6):
+    const editing=inCabin&&editSlot>=0;
+    const sidePanel=editing&&width>height;
+    const distance=editing?Math.max(14.7,13.4*height/Math.max(220,width-(sidePanel?200:0))):
+      inCabin?Math.max(14,14/camera.aspect)*T.MathUtils.clamp(zoom,.4,1.35):
+      swim.active?T.MathUtils.clamp(zoom*15,2.9,6):
       (width/height>=1.35?19:Math.max(20,17/(width/height)))*zoom;
     const h=distance*Math.cos(pitch);
     look.set(x,swim.active?-swim.depth:aimY,z);
+    if(sidePanel)look.x+=distance*Math.tan(camera.fov*Math.PI/360)*190/height;
+    if(editing&&!sidePanel)look.z+=distance*Math.tan(camera.fov*Math.PI/360)*70/height;
+    if(locked&&(homeWalk.active||helm.active)){
+      const offset=crosshair();
+      look.x+=offset.x;look.z+=offset.z;
+      look.y=homeWalk.active?.82:.22;
+    }
     cameraDirection.set(Math.sin(yaw)*h,Math.sin(pitch)*distance,Math.cos(yaw)*h);
-    camera.position.copy(look).add(cameraDirection);
+    const keepInView=locked&&(homeWalk.active||helm.active)?Math.hypot(look.x-x,look.z-z)*2.45:0;
+    camera.position.copy(look).addScaledVector(cameraDirection,Math.max(aiming?.86:1,keepInView/distance));
     if(swim.active){
       const immersion=T.MathUtils.smoothstep(swim.depth,0,waterlineDepth);
       // Keep the chase camera in front of the pier while it crosses the surface.
@@ -922,7 +950,10 @@ export function makeScene(root) {
       heart.rotation.y=time*1.6;
       altar.rotation.y=time*.6;
     }
-    if(inside){goal[2]=roomX+avatar.x*(floor?.45:.82);goal[3]=floor?avatar.z*.28-1:avatar.z*.74;}
+    if(inCabin){
+      cabin.sync(homeData.room,editSlot);
+      goal[2]=roomX+(editSlot<0?avatar.x*.5:0);goal[3]=editSlot<0?avatar.z*.42:0;
+    }else if(inside){goal[2]=roomX+avatar.x*(floor?.45:.82);goal[3]=floor?avatar.z*.28-1:avatar.z*.74;}
     const moving=updateCamera(immediate, position);
     if(swim.diving){
       reef??=makeReef({geom,box,group,mat,cyl,glow});
@@ -958,6 +989,10 @@ export function makeScene(root) {
     key.color.copy(dayLight).lerp(nightLight,duskLevel);
     key.intensity=(1.40-duskLevel*.95)*(1-cloud*.68);
     lamp.intensity=1.02-duskLevel*.62;
+    if(inCabin){
+      scene.background.setHex(0x10252c);
+      lamp.intensity=1.23;key.intensity=1.25;key.color.copy(dayLight);
+    }
     lit.emissiveIntensity=.07+duskLevel*1.9;
     skyStars.material.opacity=duskLevel*duskLevel*.93*(1-cloud);
     rotatingLight.visible=duskLevel>.4;
@@ -1005,7 +1040,7 @@ export function makeScene(root) {
       stand(leader,.06,.33,-.68,0);
     } else if(homeWalk.active) {
       if(leader.person.parent!==scene)scene.add(leader.person);
-      const facing=fight?Math.atan2((fight.aim?.x??fight.enemyX)-homeWalk.x,(fight.aim?.z??fight.enemyZ)-homeWalk.z):homeWalk.h;
+      const facing=locked&&fight?pose[0]+Math.PI:fight?Math.atan2((fight.aim?.x??fight.enemyX)-homeWalk.x,(fight.aim?.z??fight.enemyZ)-homeWalk.z):homeWalk.h;
       stand(leader,homeWalk.x,.7+dodgeMotion*.38,homeWalk.z,facing,Math.sin(time*11)*(homeWalk.target||helm.thrust||helm.steer||helm.stickX||helm.stickY?1:0));
     } else {
       if(leader.person.parent!==scene)scene.add(leader.person);
@@ -1014,9 +1049,16 @@ export function makeScene(root) {
     if(inside) {
       let direction=avatar.h??Math.PI,walking=false;
       const [mx,mz]=screenMotion(helm.stickX||helm.steer,helm.stickY||helm.thrust,pose[0]);
-      if(mx||mz){
+      if(inCabin&&editSlot>=0){
+        walking=false;
+      }else if(mx||mz){
         const step=dt*2.8/Math.max(1,Math.hypot(mx,mz));
-        [avatar.x,avatar.z]=hallPoint(avatar.x+mx*step,avatar.z+mz*step);
+        if(inCabin){
+          const free=(x,z)=>!roomSlots.some((p,i)=>homeData.room[i]&&Math.abs(p.x-x)<1.04&&Math.abs(p.z-z)<1.04);
+          const x=T.MathUtils.clamp(avatar.x+mx*step,-4.96,4.96),z=T.MathUtils.clamp(avatar.z+mz*step,-3.65,3.8);
+          if(free(x,avatar.z))avatar.x=x;
+          if(free(avatar.x,z))avatar.z=z;
+        }else [avatar.x,avatar.z]=hallPoint(avatar.x+mx*step,avatar.z+mz*step);
         direction=Math.atan2(mx,mz);walking=true;avatar.dest=null;
       }else if(avatar.dest){
         const [tx,tz]=avatar.dest,dx=tx-avatar.x,dz=tz-avatar.z,len=Math.hypot(dx,dz);
@@ -1026,6 +1068,7 @@ export function makeScene(root) {
       }
       avatar.h=direction;
       stand(visitor,roomX+avatar.x,.09,avatar.z,direction,walking?Math.sin(time*11):0);
+      visitor.person.visible=editSlot<0;
     }
     const dx=activeZone.x-fisheries[0].x,dz=activeZone.z-fisheries[0].z;
     stand(fishingKeeper,activeZone.x+.10,.65,activeZone.z,1.05,.04*Math.sin(time*2));
@@ -1105,6 +1148,20 @@ export function makeScene(root) {
     zoom:ratio=>{tracking=false;goal[4]=T.MathUtils.clamp(goal[4]*ratio,.19,2.5);},
     helm,station:i=>{const s=courtStations[i];avatar.dest=[s.x,s.z];},
     homestead:homeWalk,
+    crosshair,
+    mouseView(active,zoom){locked=active;aiming=zoom;camDirty=true;},
+    editRoom(slot){
+      if(!inCabin)return;
+      if(editSlot>=0&&slot<0)Object.assign(avatar,{x:0,z:2.85});
+      editSlot=slot;
+      goal=slot>=0?[0,1.52,roomX,0,.68]:[.03,.69,roomX,0,.68];
+      pose=[...goal];camDirty=true;
+    },
+    roomAt(x,y){
+      ray.setFromCamera({x:x/width*2-1,y:1-y/height*2},camera);
+      if(!ray.ray.intersectPlane(ground,hit))return -1;
+      return roomSlots.findIndex(p=>Math.abs(hit.x-roomX-p.x)<1.23&&Math.abs(hit.z-p.z)<1.2);
+    },
     aimVector:(x,y)=>{
       const [yaw,pitch]=pose,z=y/Math.max(.45,Math.sin(pitch));
       return {x:x*Math.cos(yaw)+z*Math.sin(yaw),z:z*Math.cos(yaw)-x*Math.sin(yaw)};

@@ -11,6 +11,7 @@ import { climates,collectRelic,observeFish,reefFish,relics,setHour,swimStep,weat
 import { bedDepth,depthStep,diveLimit,diveSites,gates,passGate,swimPoint } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
 import { makeWater,waveField } from '../site/.vuepress/components/nightpost/harbor-water.mjs';
 import * as home from '../site/.vuepress/components/nightpost/homestead-rules.mjs';
+import { createHomesteadScene } from '../site/.vuepress/components/nightpost/homestead-scene.mjs';
 import { houseDoor,nearbySite,shrine } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
 import { initialHomestead,sanitizeHomestead } from '../site/.vuepress/components/nightpost/homestead-state.mjs';
 
@@ -601,6 +602,61 @@ const stockedHomestead = (stage = 1) => {
   return {...initialState(),homestead:{...base,houseStage:stage,
     inventory:Object.fromEntries(Object.keys(base.inventory).map(id=>[id,100]))}};
 };
+
+test('completed houses keep furniture and rotations; bad inputs and unfinished houses cannot place items',()=>{
+  const before=stockedHomestead(3);
+  delete before.homestead.room;
+  const migrated=loadState(JSON.stringify(before));
+  assert.equal(migrated.homestead.room[0].id,'bed');
+  assert.equal(home.furnish(stockedHomestead(2),5,'desk'),null);
+  for(const args of [[12,'bed'],[-1,'bed'],[2,'__proto__'],[2,'tea',4],[1.5,'desk']])
+    assert.equal(home.furnish(migrated,...args),null);
+  const next=home.furnish(migrated,6,'desk',3);
+  assert.equal(migrated.homestead.room[6],undefined);
+  assert.deepEqual(loadState(JSON.stringify(next)),next);
+  const cleared=home.furnish(next,6,null);
+  assert.deepEqual(cleared,migrated);
+  next.homestead.room[2]={id:'unknown',turn:0};
+  assert.equal(loadState(JSON.stringify(next)).homestead.room[2],undefined);
+});
+
+test('guardian rendered lunge never accumulates and leaving the fight resets its mesh',()=>{
+  const scene=new T.Scene();
+  let guardian;
+  function group(parent,x,y,z){
+    const node=new T.Group();node.position.set(x,y,z);parent.add(node);
+    if(x===shrine.x&&z===shrine.z)guardian=node;
+    return node;
+  }
+  const mat=()=>new T.MeshBasicMaterial();
+  const primitive=(parent)=>{const o=group(parent,0,0,0);o.material=mat();return o;};
+  const noop=()=>{};
+  const view=createHomesteadScene({T,scene,group,mat,box:primitive,cyl:primitive,geom:primitive,
+    glow:primitive,stand:noop,lantern:noop,pavilion:noop,roof:noop,courier:()=>({person:new T.Group(),body:new T.Group()})});
+  const c=home.createCombat('guardian');
+  const captain={x:shrine.x,z:shrine.z+2};
+  view.sync(initialHomestead());
+  let furthest=0;
+  for(let i=0;i<360;i++){
+    c.phase=i%90<45?'windup':'recover';c.phaseTime=(1-i%45/45)*(c.phase==='windup'?.85:.6);
+    view.update(i/60,1/60,{activity:'homestead',combat:c,captain});
+    furthest=Math.max(furthest,Math.hypot(guardian.position.x-shrine.x,guardian.position.z-shrine.z));
+  }
+  assert.ok(furthest>.3&&furthest<.35);
+  view.update(6,1/60,{activity:'homestead',captain});
+  assert.equal(guardian.position.z,shrine.z);
+  assert.equal(guardian.position.x,shrine.x);
+});
+
+test('mouse-directed shots follow aim instead of snapping to the enemy',()=>{
+  for(const dir of [1,-1]){
+    const c=home.createCombat('guardian');
+    const p={playerX:shrine.x,playerZ:shrine.z+2};
+    home.stepCombat(c,.05,{...p,attack:true,shotAim:{x:0,z:dir}});
+    for(let i=0;i<12;i++)home.stepCombat(c,.05,p);
+    assert.equal(c.enemyHp,dir===1?10:9);
+  }
+});
 
 test('v1 saves migrate once without touching cards, fish, reef, castle or pending packs',()=>{
   const pending={items:['LM-01','CY-02','LM-03','CY-05-S','HR-01'].map(id=>({id,fresh:true,wax:0})),torn:false,flipped:[0]};

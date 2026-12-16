@@ -363,7 +363,7 @@ function render() {
       sound:audio.play,
       getHomestead:()=>state.homestead,
       homeAction(name,...args){
-        const allowed=['gatherNode','buildHouse','placeFacility','craftTool','plantCrop','harvestCrop','feedHen','collectEgg','acceptRotation','completeCommission','beginExpedition','settleExpedition','settleShrine'];
+        const allowed=['gatherNode','buildHouse','furnish','placeFacility','craftTool','plantCrop','harvestCrop','feedHen','collectEgg','acceptRotation','completeCommission','beginExpedition','settleExpedition','settleShrine'];
         if(!homeRules||!allowed.includes(name))return null;
         const next=homeRules[name](state,...args);
         if(!next)return null;

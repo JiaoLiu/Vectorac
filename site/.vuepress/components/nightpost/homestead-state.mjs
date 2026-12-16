@@ -10,6 +10,10 @@ export const ANIMAL_IDS = ['hen-a','hen-b'];
 export const COMMISSION_IDS = ['first-meal','clear-channel'];
 export const STAT_IDS = ['harvests','eggs','sharks','reefBeasts'];
 export const EXPEDITION_KINDS = ['salvage','shark','reef'];
+export const FURNITURE = {bed:'海盐床',sofa:'珊瑚沙发',desk:'写信桌',books:'藏书柜',palm:'盆栽',lamp:'暖灯',chest:'航海箱',tea:'茶几'};
+export const roomSlots=Array.from({length:12},(_,i)=>({x:(i%4-1.5)*2.5,z:(Math.floor(i/4)-1)*2.42}));
+export const validSlot=i=>Number.isInteger(i)&&i>=0&&i<roomSlots.length;
+export const validItem=(id,turn)=>typeof id==='string'&&Object.hasOwn(FURNITURE,id)&&Number.isInteger(turn)&&turn>=0&&turn<4;
 
 const integer = (value, fallback = 0, max = Number.MAX_SAFE_INTEGER) =>
   Number.isSafeInteger(value) && value >= 0 && value <= max ? value : fallback;
@@ -22,6 +26,7 @@ export function expeditionKind(runId) {
 export function initialHomestead() {
   return {
     houseStage: 0,
+    room: {0:{id:'bed',turn:0},3:{id:'books',turn:0},7:{id:'lamp',turn:0},8:{id:'palm',turn:0}},
     inventory: Object.fromEntries(ITEM_IDS.map(id => [id, 0])),
     tools: {axe:0,pick:0,harpoon:0},
     facilities: {}, nodes: {}, lastGatherAt: 0, shrineReadyAt: 0,
@@ -35,6 +40,13 @@ export function initialHomestead() {
 export function sanitizeHomestead(value) {
   const clean = initialHomestead(), source = value && typeof value === 'object' ? value : {};
   clean.houseStage = integer(source.houseStage, 0, 3);
+  if(clean.houseStage===3&&source.room&&typeof source.room==='object'&&!Array.isArray(source.room)){
+    clean.room={};
+    roomSlots.forEach((_,i)=>{
+      const entry=source.room[i];
+      if(entry&&validItem(entry.id,entry.turn))clean.room[i]={id:entry.id,turn:entry.turn};
+    });
+  }
   for (const id of ITEM_IDS) clean.inventory[id] = integer(source.inventory?.[id]);
   for (const id of TOOL_IDS) clean.tools[id] = integer(source.tools?.[id], 0, 3);
 

@@ -355,7 +355,7 @@ body[data-nightpost-view=jobs] {overscroll-behavior:none;}
 .voyage-panel [data-helm] {min-width:45px;touch-action:none;user-select:none;-webkit-user-select:none;}
 .voyage-panel [data-interact]:not([hidden]) {background:#ebbb66;}
 .voyage-panel [data-interact]:disabled {opacity:.6;}
-.jobs .harbor:is([data-activity=court],[data-activity=sail],[data-activity=swim],[data-activity=homestead],[data-activity=expedition]) :is(.harbor-pin,.harbor-sights,.harbor-start,.harbor-docks,.harbor-traveler,.harbor-tide,[data-camera=home],[data-camera=pier],[data-camera=offshore]) {display:none;}
+.jobs .harbor:is([data-activity=cabin],[data-activity=court],[data-activity=sail],[data-activity=swim],[data-activity=homestead],[data-activity=expedition]) :is(.harbor-pin,.harbor-sights,.harbor-start,.harbor-docks,.harbor-traveler,.harbor-tide,[data-camera=home],[data-camera=pier],[data-camera=offshore]) {display:none;}
 .jobs .harbor [hidden] {display:none!important;}
 .jobs .harbor-camera [data-sky-toggle] {padding-inline:9px;color:#b9f1e9;white-space:nowrap;font-variant-numeric:tabular-nums;}
 .sky-panel:not([hidden]) {position:absolute;z-index:15;bottom:calc(69px + env(safe-area-inset-bottom));left:max(12px,env(safe-area-inset-left));background:#102f36f5;color:#ffdda8;border:1px solid #e6c18585;padding:12px;border-radius:12px;display:grid;gap:10px;grid-template-columns:1fr 1fr;font-size:13px;}
@@ -451,6 +451,44 @@ body[data-nightpost-view=jobs] {overscroll-behavior:none;}
   .voyage-panel [data-helm] { min-width: 0; padding-inline: 4px; }
 }
 .voyage-stick {display:none;}
+.jobs .harbor[data-activity=cabin] .voyage-panel,
+.jobs .harbor[data-decorating] :is(.voyage-stick,.harbor-camera) {display:none!important;}
+.room-tools {
+  position:absolute;bottom:calc(74px + env(safe-area-inset-bottom));right:max(14px,env(safe-area-inset-right));z-index:10;
+  background:#102f36f5;border:1px solid #c9a46e;border-radius:14px;padding:7px;
+  box-shadow:0 6px 18px #00172960;color:#ffedc9;font:600 13px/1.4 system-ui;
+}
+.room-tools button {
+  background:#225057;color:#fff1cf;min-height:42px;border:1px solid #719189;border-radius:8px;
+  font:600 13px system-ui;padding:4px 7px;
+}
+.room-row,.room-items {display:grid;grid-template-columns:repeat(2,minmax(64px,1fr));gap:4px;}
+.room-tools output {display:block;padding:3px 0 7px;text-align:center;}
+.room-tools :is([aria-pressed=true],[data-room=edit]) {background:#ffcc83;color:#233339;}
+.room-tools button:disabled {opacity:.5;}
+.room-tools .room-row {margin-top:4px;}
+.jobs .harbor[data-decorating] .room-tools {bottom:max(8px,env(safe-area-inset-bottom));max-height:68%;display:flex;flex-direction:column;}
+.room-tools [data-room-options] {overflow-y:auto;overscroll-behavior:contain;}
+.room-tools>.room-row {flex-shrink:0;}
+@media (orientation:portrait) {
+  .jobs .harbor[data-decorating] .room-tools {right:50%;transform:translateX(50%);width:min(360px,94%);}
+  .room-items {grid-template-columns:repeat(4,minmax(0,1fr));}
+  .room-tools button {padding-inline:2px;}
+}
+@media (orientation:landscape) and (max-height:520px) {
+  .room-tools {bottom:max(8px,env(safe-area-inset-bottom));}
+  .jobs .harbor[data-decorating] .room-tools {width:164px;max-height:calc(100% - 76px);}
+  .room-tools button {min-height:clamp(30px,9.4vh,42px);font-size:12px;padding:1px;}
+  .room-tools output {font-size:11px;}
+}
+.look-reticle {display:none;pointer-events:none;}
+.harbor[data-look] .look-reticle {display:block;position:absolute;z-index:8;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:17px;height:17px;border-radius:50%;border:2px solid white;box-shadow:0 0 4px #10222c,inset 0 0 3px #10222c;
+  background:radial-gradient(circle,#fff5af 2px,transparent 2.5px);}
+.harbor[data-scope] .look-reticle {width:11px;height:11px;border-color:#ffdd81;}
+.harbor[data-look] .voyage-info::before {display:block;content:'Esc 释放鼠标';color:#f7ca83;font-size:12px;}
+.harbor[data-look] .room-tools::before {content:'B 布置 · F 出门 · Esc 释放鼠标';}
+.harbor[data-look][data-battle] .voyage-info::after {content:'左键 连发 · 右键 瞄准 · Q E 技能 · Shift 闪避';}
 .jobs .harbor:not([data-input=touch]) :is(.voyage-stick,[data-sail-pad]),
 .jobs .harbor [data-sail-pad][hidden] {display:none!important;}
 .jobs .harbor[data-input=touch][data-activity=court] .voyage-panel {max-width:calc(100% - var(--stick,120px) - 46px);}
@@ -469,13 +507,13 @@ body[data-nightpost-view=jobs] {overscroll-behavior:none;}
 [data-input=keyboard][data-battle] .voyage-info::after {content:"空格 普攻 · Q E 技能 · Shift 闪避";}
 [data-input=gamepad][data-battle] .voyage-info::after {content:"X 普攻 · LB RB 技能 · B 闪避";}
 @media (any-pointer:coarse), (max-width:960px) {
-  .jobs .harbor:is([data-activity=court],[data-activity=swim],[data-activity=sail],[data-activity=homestead],[data-activity=expedition]) {
+  .jobs .harbor:is([data-activity=cabin],[data-activity=court],[data-activity=swim],[data-activity=sail],[data-activity=homestead],[data-activity=expedition]) {
     --pad-bottom:calc(max(12px,env(safe-area-inset-bottom)) + 62px);
     --pad-right:max(14px,env(safe-area-inset-right));
     --stick:clamp(102px,30vmin,138px);
     --info-top:calc(158px + env(safe-area-inset-top));
   }
-  .harbor:is([data-activity=court],[data-activity=swim],[data-activity=sail],[data-activity=homestead],[data-activity=expedition]) .voyage-stick {
+  .harbor:is([data-activity=cabin],[data-activity=court],[data-activity=swim],[data-activity=sail],[data-activity=homestead],[data-activity=expedition]) .voyage-stick {
     position:absolute;z-index:9;bottom:var(--pad-bottom);left:max(18px,env(safe-area-inset-left));
     width:var(--stick);aspect-ratio:1;display:grid;place-items:center;touch-action:none;
     background:radial-gradient(circle,#103035b8 28%,#173a4166 30% 58%,#10303580 59%);
@@ -523,7 +561,7 @@ body[data-nightpost-view=jobs] {overscroll-behavior:none;}
   .jobs .harbor[data-activity=swim] .voyage-stick {bottom:calc(var(--pad-bottom) + 133px);}
 }
 @media (orientation:landscape) and (max-height:510px) {
-  .jobs .harbor:is([data-activity=court],[data-activity=swim],[data-activity=sail],[data-activity=homestead],[data-activity=expedition]) {
+  .jobs .harbor:is([data-activity=cabin],[data-activity=court],[data-activity=swim],[data-activity=sail],[data-activity=homestead],[data-activity=expedition]) {
     --pad-bottom:calc(max(10px,env(safe-area-inset-bottom)) + 56px);
     --info-top:calc(55px + env(safe-area-inset-top));
   }

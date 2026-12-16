@@ -144,6 +144,33 @@ try {
   await viewport(390,844);
   console.log('Shark combat, both commissions, completed house, rotation order and portrait/landscape layouts pass.');
 
+  async function enterCabin(){
+    await reload();
+    await waitFor('document.querySelector(".harbor")?.dataset.map==="live"');
+    await tap('[data-atlas-toggle]');await tap('[data-route=homestead]');
+    await tap('[data-home-guide]');
+    await waitFor('document.querySelector("[data-site-act]").textContent.includes("进入小屋")');
+    await tap('[data-site-act]');
+    await waitFor('document.querySelector(".harbor").dataset.activity==="cabin"');
+    await tap('[data-room=edit]');
+  }
+  await enterCabin();
+  await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:303,y:450}]});
+  await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await tap('[data-furnish=sofa]');await tap('[data-room=rotate]');
+  assert.deepEqual((await home()).room[11],{id:'sofa',turn:1});
+  await enterCabin();
+  await viewport(568,320);await delay(400);
+  await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:296,y:231}]});
+  await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  assert.equal(await evaluate('document.querySelector("[data-furnish=sofa]").getAttribute("aria-pressed")'),'true');
+  await tap('[data-room=clear]');
+  assert.equal((await home()).room[11],undefined);
+  await tap('[data-room=edit]');await tap('[data-room=exit]');
+  await waitFor('document.querySelector(".harbor").dataset.activity==="homestead"');
+  await viewport(390,844);
+  console.log('Walk-in cabin, furniture rotation, persistence, landscape selection and exit pass.');
+
   await evaluate(`(()=>{const s=JSON.parse(localStorage.getItem(${JSON.stringify(STORAGE_KEY)}));Object.assign(s.homestead.expedition,{nextRunId:4,active:null,cooldownUntil:0});s.homestead.tools.harpoon=3;localStorage.setItem(${JSON.stringify(STORAGE_KEY)},JSON.stringify(s));})()`);
   await reload();
   await waitFor('!!document.querySelector(".harbor canvas")');

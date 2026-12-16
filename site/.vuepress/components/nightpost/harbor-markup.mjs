@@ -1,5 +1,6 @@
 import { fisheries } from './harbor-activities.mjs';
 import { climates, courtStations, floorNames } from './harbor-world.mjs';
+import { FURNITURE } from './homestead-state.mjs';
 
 export const stops = [
   { route: '灯市', icon: '灯', x: -5.1, z: -.7, y: 1.35, color: '#ffc785', resident:'猫掌柜', voice:'夜市还开着。你找的是哪封信的主人？' },
@@ -60,6 +61,15 @@ export function harborMarkup() {
     </div>
     <div class="voyage-stick" aria-hidden="true"><i></i></div>
     <button data-boarding hidden></button>
+    <i class="look-reticle" aria-hidden="true"></i>
+    <aside class="room-tools" hidden>
+      <div data-room-options hidden>
+        <output aria-live="polite"></output>
+        <div class="room-items">${Object.entries(FURNITURE).map(([id,name])=>`<button data-furnish="${id}">${name}</button>`).join('')}</div>
+        <div class="room-row"><button data-room="rotate">旋转</button><button data-room="clear">收起</button></div>
+      </div>
+      <div class="room-row"><button data-room="edit">布置</button><button data-room="exit">出门</button></div>
+    </aside>
     <aside class="voyage-panel" hidden>
       <div class="voyage-info"><b data-world-title></b><p data-world-hint></p><button data-home-guide hidden></button></div>
       <div data-reef-pad hidden><button data-dive>自动下潜</button><button data-relic hidden></button></div>
