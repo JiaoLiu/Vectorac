@@ -59,6 +59,7 @@ export function harborMarkup() {
       </aside>
     </div>
     <div class="voyage-stick" aria-hidden="true"><i></i></div>
+    <button data-boarding hidden></button>
     <aside class="voyage-panel" hidden>
       <div class="voyage-info"><b data-world-title></b><p data-world-hint></p><button data-home-guide hidden></button></div>
       <div data-reef-pad hidden><button data-dive>自动下潜</button><button data-relic hidden></button></div>
@@ -69,9 +70,17 @@ export function harborMarkup() {
       </div>
       <button data-home-quick hidden></button>
       <button data-home-toggle hidden aria-controls="home-book" aria-expanded="false">家园</button>
-      <div data-expedition-pad hidden><button data-combat="attack">攻击</button><button data-combat="dodge">闪避</button><button data-salvage hidden>按住打捞</button><button data-expedition-retry hidden>重新挑战</button></div>
+      <div data-expedition-pad hidden><button data-salvage hidden>按住打捞</button><button data-expedition-retry hidden>重新挑战</button></div>
       <button data-harbor-mode="roam">返回全岛</button>
     </aside>
+    <div class="battle-wheel" hidden>
+      ${[
+        ['attack','普攻','M3 20Q7 7 17 4L14 8L21 3L18 12L17 9Q13 16 3 20ZM9 15L15 9'],
+        ['wave','潮刃','M3 19Q9 19 10 10Q11 3 20 4Q14 6 16 11Q18 14 22 12Q19 22 3 19ZM3 14Q7 14 7 9'],
+        ['star','落星','M13 2L15 9L22 11L15 14L13 21L10 14L3 11L10 9ZM4 3V7M2 5H6M19 17V21M17 19H21'],
+        ['dodge','闪避','M3 15L10 11L7 8L21 4L16 17L13 14L7 20M3 20L6 17']
+      ].map(([id,label,path])=>`<button data-combat="${id}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg><span>${label}</span><i></i></button>`).join('')}
+    </div>
     <div class="sea-target" hidden aria-hidden="true"><span></span><i></i></div>
     <div class="site-action" hidden>
       <button data-site-shift="-1" aria-label="上一项">‹</button>

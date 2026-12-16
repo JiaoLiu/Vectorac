@@ -312,7 +312,7 @@ function jobPage() {
     </div>
     <aside class="letter" hidden aria-label="邮差的信袋"><button data-harbor-mode="roam" class="letter-close" aria-label="收起信袋">×</button>
       <p class="eyebrow">夜邮信袋 · ${state.deliveries} 封已送达</p><h2>${job.letter}</h2><p class="job-clue">${job.clue}</p>
-      <p class="job-note" role="status">点路面走动，点地名找收件人。</p>
+      <p class="job-note" role="status">点地名找收件人。</p>
       <button data-view="desk" data-scroll-pack ${state.stamps >= PRICE ? '' : 'hidden'}>邮票已够 · 去拆包 ↗</button>
     </aside>
   </section>`;

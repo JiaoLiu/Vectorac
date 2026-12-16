@@ -4,7 +4,7 @@ import { initial, paths } from './harbor-layout.mjs';
 import { stops } from './harbor-markup.mjs';
 import { makeWater } from './harbor-water.mjs';
 import { makeReef, makeWaterline } from './harbor-reef.mjs';
-import { bedDepth, depthStep, diveSites, homesteadStep, setHour, shrine, swimPoint, swimStep, weatherAt } from './harbor-world.mjs';
+import { bedDepth, depthStep, diveSites, homesteadStep, screenMotion, setHour, shrine, swimStep, weatherAt } from './harbor-world.mjs';
 import { createWildlife } from './harbor-wildlife.mjs';
 import { fisheries, fishSpecies } from './harbor-activities.mjs';
 import { fishMesh } from './harbor-models.mjs';
@@ -458,7 +458,7 @@ export function makeScene(root) {
     }
   }
   // The three harbors have distinct silhouettes even when no labels are visible.
-  pier(homesteadGround.x,29.0,homesteadDock.x,homesteadDock.z-.25,.95);
+  pier(homesteadGround.x,28.4,homesteadDock.x,homesteadDock.z-.25,.95);
   for(const x of [homesteadGround.x-.39,homesteadGround.x+.39]) lantern(scene,x,1.08,29.25,.72);
   const [pearls,wind,stars]=offshore;
   for(const [i,land] of offshore.entries()) {
@@ -756,7 +756,7 @@ export function makeScene(root) {
     tracking=which==='follow';
     if(homeWalk.active){
       captain.x=homesteadDock.x;captain.z=homesteadDock.z+1.4;captain.h=0;
-      Object.assign(homeWalk,{x:26,z:28.55,h:0,target:null});
+      Object.assign(homeWalk,{x:homesteadDock.x,z:stopIndex==='dock'?homesteadDock.z-.55:28.55,h:Math.PI,target:null});
       goal=[.04,.61,homeWalk.x,homeWalk.z,.44];pose=[...goal];camDirty=true;
     } else if(exploring){
       captain.x=expeditionPoint.x;captain.z=expeditionPoint.z;captain.h=Math.PI;
@@ -773,6 +773,7 @@ export function makeScene(root) {
       goal=[.02,floor?.52:.79,roomX,floor?0:avatar.z,floor?.84:.54];pose=[...goal];camDirty=true;
     } else if(helm.active) {
       goal=[captain.h+Math.PI,.50,captain.x,captain.z,.62];
+      if(stopIndex==='dock'){pose=[...goal];camDirty=true;}
     } else if(tracking) {
       const stop=stops[stopIndex];
       goal=[stopIndex===2?.64:-.48,.40,stop.x,stop.z,.35];
@@ -994,7 +995,7 @@ export function makeScene(root) {
     const [x,z] = position;
     const dodgeTime=fight?fight.invulnerableUntil-fight.time:0;
     const dodgeMotion=!immediate&&dodgeTime>0?Math.sin(dodgeTime/.65*Math.PI):0;
-    const strike=!immediate&&fight?.lastDamage?Math.max(0,1-(fight.time-fight.hitAt)/.33):0;
+    const strike=!immediate&&fight?Math.max(0,1-(fight.time-fight.castAt)/.33):0;
     leader.body.rotation.set(-strike*.4,0,dodgeMotion*.55);
     const onLanding=z< -3.4 ? .79 : z<1.25 && Math.abs(x)>2 ? .81 : .66;
     if(helm.active) {
@@ -1004,20 +1005,26 @@ export function makeScene(root) {
       stand(leader,.06,.33,-.68,0);
     } else if(homeWalk.active) {
       if(leader.person.parent!==scene)scene.add(leader.person);
-      const facing=fight?Math.atan2(fight.enemyX-homeWalk.x,fight.enemyZ-homeWalk.z):homeWalk.h;
-      stand(leader,homeWalk.x,.7+dodgeMotion*.38,homeWalk.z,facing,Math.sin(time*11)*(homeWalk.target||helm.thrust||helm.stickX||helm.stickY?1:0));
+      const facing=fight?Math.atan2((fight.aim?.x??fight.enemyX)-homeWalk.x,(fight.aim?.z??fight.enemyZ)-homeWalk.z):homeWalk.h;
+      stand(leader,homeWalk.x,.7+dodgeMotion*.38,homeWalk.z,facing,Math.sin(time*11)*(homeWalk.target||helm.thrust||helm.steer||helm.stickX||helm.stickY?1:0));
     } else {
       if(leader.person.parent!==scene)scene.add(leader.person);
       stand(leader,x,onLanding,z,heading,traveling?Math.sin(time*17):0);
     }
     if(inside) {
-      let direction=Math.PI,walking=false;
-      if(avatar.dest){
+      let direction=avatar.h??Math.PI,walking=false;
+      const [mx,mz]=screenMotion(helm.stickX||helm.steer,helm.stickY||helm.thrust,pose[0]);
+      if(mx||mz){
+        const step=dt*2.8/Math.max(1,Math.hypot(mx,mz));
+        [avatar.x,avatar.z]=hallPoint(avatar.x+mx*step,avatar.z+mz*step);
+        direction=Math.atan2(mx,mz);walking=true;avatar.dest=null;
+      }else if(avatar.dest){
         const [tx,tz]=avatar.dest,dx=tx-avatar.x,dz=tz-avatar.z,len=Math.hypot(dx,dz);
         const step=immediate?len:Math.min(len,dt*2.8);
         if(len>.01){avatar.x+=dx/len*step;avatar.z+=dz/len*step;direction=Math.atan2(dx,dz);walking=true;}
         else avatar.dest=null;
       }
+      avatar.h=direction;
       stand(visitor,roomX+avatar.x,.09,avatar.z,direction,walking?Math.sin(time*11):0);
     }
     const dx=activeZone.x-fisheries[0].x,dz=activeZone.z-fisheries[0].z;
@@ -1074,15 +1081,8 @@ export function makeScene(root) {
       const species=reef.identify(ray.ray);
       if(species)return {species};
     }
-    ground.constant=swim.diving?swim.depth+1:homeWalk.active?-.66:0;
+    if(swim.active||inside||homeWalk.active||helm.active)return false;
     if(!ray.ray.intersectPlane(ground,hit)) return false;
-    if(swim.active){
-      swim.target=swimPoint(hit.x,hit.z);
-      return false;
-    }
-    if(inside) {avatar.dest=hallPoint(hit.x-roomX,hit.z);return false;}
-    if(homeWalk.active){homeWalk.target=[hit.x,hit.z];return false;}
-    if(helm.active){if(water(hit.x,hit.z))helm.target=[hit.x,hit.z];return false;}
     if(Math.abs(hit.x)>30 || Math.abs(hit.z)>30) return false;
     ripple(hit.x,hit.z,time);
     return [hit.x,hit.z];
@@ -1105,6 +1105,10 @@ export function makeScene(root) {
     zoom:ratio=>{tracking=false;goal[4]=T.MathUtils.clamp(goal[4]*ratio,.19,2.5);},
     helm,station:i=>{const s=courtStations[i];avatar.dest=[s.x,s.z];},
     homestead:homeWalk,
+    aimVector:(x,y)=>{
+      const [yaw,pitch]=pose,z=y/Math.max(.45,Math.sin(pitch));
+      return {x:x*Math.cos(yaw)+z*Math.sin(yaw),z:z*Math.cos(yaw)-x*Math.sin(yaw)};
+    },
     syncHomestead:home=>{homeData=home;homeModels.sync(home,Date.now());},
     expeditionState:(kind,combat,salvageDone=false,loot)=>{expeditionView={kind,combat,salvageDone,loot};},
     openWater:water,

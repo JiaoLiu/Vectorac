@@ -451,14 +451,31 @@ body[data-nightpost-view=jobs] {overscroll-behavior:none;}
   .voyage-panel [data-helm] { min-width: 0; padding-inline: 4px; }
 }
 .voyage-stick {display:none;}
+.jobs .harbor:not([data-input=touch]) :is(.voyage-stick,[data-sail-pad]),
+.jobs .harbor [data-sail-pad][hidden] {display:none!important;}
+.jobs .harbor[data-input=touch][data-activity=court] .voyage-panel {max-width:calc(100% - var(--stick,120px) - 46px);}
+.jobs .harbor [data-boarding] {
+  position:absolute;z-index:10;left:50%;top:63%;transform:translateX(-50%);
+  min-height:46px;white-space:nowrap;padding:0 18px;border-radius:23px;border:2px solid #ffe2a0;
+  background:linear-gradient(#22595a,#12343e);box-shadow:0 4px 14px #06283980;color:#fff0c9;font:700 15px system-ui;
+}
+[data-input=keyboard] [data-boarding]::before {content:"F  ·  ";}
+[data-input=gamepad] [data-boarding]::before {content:"A  ·  ";}
+[data-input=keyboard] .voyage-info::after,[data-input=gamepad] .voyage-info::after {
+  display:block;color:#a8e6dd;font:600 12px/1.5 system-ui;
+}
+[data-input=keyboard] .voyage-info::after {content:"WASD 移动 · F 互动";}
+[data-input=gamepad] .voyage-info::after {content:"左摇杆移动 · A 互动";}
+[data-input=keyboard][data-battle] .voyage-info::after {content:"空格 普攻 · Q E 技能 · Shift 闪避";}
+[data-input=gamepad][data-battle] .voyage-info::after {content:"X 普攻 · LB RB 技能 · B 闪避";}
 @media (any-pointer:coarse), (max-width:960px) {
-  .jobs .harbor:is([data-activity=swim],[data-activity=sail],[data-activity=homestead],[data-activity=expedition]) {
+  .jobs .harbor:is([data-activity=court],[data-activity=swim],[data-activity=sail],[data-activity=homestead],[data-activity=expedition]) {
     --pad-bottom:calc(max(12px,env(safe-area-inset-bottom)) + 62px);
     --pad-right:max(14px,env(safe-area-inset-right));
     --stick:clamp(102px,30vmin,138px);
     --info-top:calc(158px + env(safe-area-inset-top));
   }
-  .harbor:is([data-activity=swim],[data-activity=sail],[data-activity=homestead],[data-activity=expedition]) .voyage-stick {
+  .harbor:is([data-activity=court],[data-activity=swim],[data-activity=sail],[data-activity=homestead],[data-activity=expedition]) .voyage-stick {
     position:absolute;z-index:9;bottom:var(--pad-bottom);left:max(18px,env(safe-area-inset-left));
     width:var(--stick);aspect-ratio:1;display:grid;place-items:center;touch-action:none;
     background:radial-gradient(circle,#103035b8 28%,#173a4166 30% 58%,#10303580 59%);
@@ -506,7 +523,7 @@ body[data-nightpost-view=jobs] {overscroll-behavior:none;}
   .jobs .harbor[data-activity=swim] .voyage-stick {bottom:calc(var(--pad-bottom) + 133px);}
 }
 @media (orientation:landscape) and (max-height:510px) {
-  .jobs .harbor:is([data-activity=swim],[data-activity=sail],[data-activity=homestead],[data-activity=expedition]) {
+  .jobs .harbor:is([data-activity=court],[data-activity=swim],[data-activity=sail],[data-activity=homestead],[data-activity=expedition]) {
     --pad-bottom:calc(max(10px,env(safe-area-inset-bottom)) + 56px);
     --info-top:calc(55px + env(safe-area-inset-top));
   }
@@ -869,8 +886,7 @@ body[data-island-compact] > #post-office {
 .home-plots {grid-template-columns:repeat(2,1fr);}
 .home-tools span {text-align:center;padding:5px;background:#e6d8ba;border-radius:5px;}
 .voyage-panel [data-expedition-pad]:not([hidden]) {display:grid;grid-template-columns:1fr 1fr;gap:5px;}
-.voyage-panel [data-expedition-pad] [data-combat=attack] {background:#a74e3d;color:#fff1d7;}
-.voyage-panel [data-expedition-pad] [data-combat=dodge],.voyage-panel [data-salvage] {background:#69cbbb;color:#153b3d;touch-action:none;}
+.voyage-panel [data-salvage] {background:#69cbbb;color:#153b3d;touch-action:none;}
 .voyage-panel [data-salvage],.voyage-panel [data-expedition-retry] {grid-column:1/-1;}
 .site-action {
   position:absolute;z-index:5;left:50%;top:60%;transform:translateX(-50%);
@@ -889,7 +905,56 @@ body[data-island-compact] > #post-office {
 .jobs .harbor .voyage-panel button[data-home-guide] {
   pointer-events:auto;color:#ffe2a1;min-height:40px;font-size:13px;margin-top:3px;
 }
-.jobs .harbor .voyage-panel button[data-combat]:disabled {opacity:.62;}
+.battle-damage {
+  position:absolute;z-index:6;pointer-events:none;color:#ffedaa;font:900 24px/1 system-ui;
+  text-shadow:0 2px 1px #732807,0 0 6px #522010,0 0 10px #ffa640;
+}
+.battle-wheel {
+  position:absolute;z-index:9;right:max(16px,env(safe-area-inset-right));bottom:var(--pad-bottom,78px);
+  width:166px;height:146px;pointer-events:none;touch-action:none;
+}
+.battle-wheel button {
+  --ink:#73e8f2;--hue:#177897;position:absolute;pointer-events:auto;touch-action:none;
+  display:grid;align-content:center;justify-items:center;width:56px;height:56px;
+  padding:0;border:2px solid var(--ink);border-radius:50%;color:white;font:700 12px/1.1 system-ui;
+  background:radial-gradient(circle at 40% 14%,var(--hue),#101d36 87%);
+  box-shadow:inset 0 0 0 3px #19263a8a,0 0 0 2px #12223397,0 4px 12px #0c192ba1;
+}
+.battle-wheel [data-combat=attack] {width:76px;height:76px;bottom:0;right:0;--hue:#b05420;--ink:#ffdc91;}
+.battle-wheel [data-combat=attack][data-charged] {box-shadow:0 0 19px #ffc54f,inset 0 0 12px #ffc54f;}
+.battle-wheel [data-combat=wave] {left:16px;top:25px;}
+.battle-wheel [data-combat=star] {right:17px;top:0;--hue:#853ebd;--ink:#ecc0ff;}
+.battle-wheel [data-combat=dodge] {bottom:0;left:17px;--hue:#1e876f;--ink:#95ffbe;}
+.battle-wheel button:active {filter:brightness(1.4);transform:scale(1.07);}
+.battle-wheel svg {width:24px;fill:none;stroke:var(--ink);stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;}
+.battle-wheel [data-combat=attack] svg {width:35px;}
+.battle-wheel button i:not(:empty) {
+  position:absolute;inset:0;border-radius:50%;display:grid;place-items:center;
+  font:700 16px system-ui;font-variant-numeric:tabular-nums;background:#0c1426ca;
+}
+.battle-wheel button:disabled {border-color:#8496aa;}
+.battle-wheel[data-aim]::before {
+  content:'松手施放 · 远拖取消';position:absolute;bottom:142%;right:0;
+  background:#132d40e8;color:#e7ffff;border-radius:12px;padding:5px 10px;font:600 12px system-ui;
+}
+.battle-wheel[data-aim=cancel]::before {content:'松手取消';background:#ab3d38;}
+.jobs .harbor[data-battle] [data-home-toggle] {display:none;}
+@media (any-pointer:coarse), (max-width:960px) {
+  .jobs .harbor[data-activity][data-battle] .voyage-panel {bottom:calc(var(--pad-bottom) + 157px);padding-bottom:0;}
+  .jobs .harbor[data-battle] .voyage-panel [data-sail-pad]:not([hidden]) {bottom:0;right:80px;gap:5px;}
+  .jobs .harbor[data-battle] .voyage-panel [data-sail-pad] button[data-helm] {
+    height:44px;width:44px;font-size:12px;
+  }
+}
+@media (min-width:961px) and (pointer:fine) {
+  .jobs .harbor[data-battle] .voyage-panel {bottom:245px;}
+  .battle-wheel {right:38px;}
+}
+@media (max-height:360px) and (orientation:landscape) {
+  .harbor[data-battle] .battle-wheel {bottom:max(12px,env(safe-area-inset-bottom));}
+  .jobs .harbor[data-activity][data-battle] .voyage-panel {bottom:calc(max(12px,env(safe-area-inset-bottom)) + 157px);}
+  .battle-wheel[data-aim]::before {right:100%;bottom:45%;white-space:nowrap;}
+}
 @media (orientation:landscape) and (max-height:510px) {
   .site-action {top:auto;bottom:calc(58px + env(safe-area-inset-bottom));}
   .jobs .harbor .voyage-panel button[data-home-guide] {

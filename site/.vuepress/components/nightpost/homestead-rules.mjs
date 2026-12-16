@@ -259,10 +259,75 @@ export function createCombat(kind,toolLevel = 1,player = {x:0,z:0},now=Date.now(
   return {
     kind,toolLevel:Math.max(0,Math.min(3,toolLevel)),time:0,playerHp:4,maxPlayerHp:4,
     enemyHp:maxEnemyHp,maxEnemyHp,enemyX:land?shrine.x:player.x,enemyZ:land?shrine.z:player.z-8,
-    startedAt:now,charged:false,lastDamage:0,
+    startedAt:now,charged:false,lastDamage:0,shots:[],zone:null,slowUntil:0,
+    waveCooldown:0,starCooldown:0,volleys:0,castAt:-1,hitAt:-1,
     phase:'chase',phaseTime:0,attackCooldown:0,dodgeCooldown:0,enemyCooldown:1,
     invulnerableUntil:0,result:null,
   };
+}
+
+export const SPELLS={
+  wave:{range:7,speed:8,cooldown:3.2,radius:.78},
+  star:{range:6,radius:1.58,cooldown:7,delay:.65},
+};
+
+// Aim is relative to the player. Short taps aim at the current enemy, not its future position.
+export function spellTarget(c,skill,px,pz,aim){
+  const dx=aim?.x??c.enemyX-px,dz=aim?.z??c.enemyZ-pz;
+  const length=Math.hypot(dx,dz),range=SPELLS[skill].range;
+  const scale=(skill==='wave'?range:Math.min(length,range))/(length||1);
+  return {x:px+dx*scale,z:pz+dz*scale};
+}
+
+function launch(c,type,x,z,tx,tz,speed,distance,damage){
+  const dx=tx-x,dz=tz-z,r=Math.hypot(dx,dz)||1;
+  c.shots.push({type,x,z,vx:speed*dx/r,vz:speed*dz/r,life:distance/speed,damage});
+  if(type!=='hostile')c.castAt=c.time;
+}
+
+function resolveHit(c,damage,events){
+  c.lastDamage=damage;
+  c.hitAt=c.time;
+  c.enemyHp=Math.max(0,c.enemyHp-damage);
+  events.push('hit');
+  if(!c.enemyHp){c.result='victory';events.push('victory');}
+}
+
+function resolveEnemyAttack(c,contact,events){
+  if(contact&&c.time>=c.invulnerableUntil){
+    c.playerHp=Math.max(0,c.playerHp-1);
+    events.push('hurt');
+    if(!c.playerHp){c.result='defeat';events.push('defeat');}
+  }else{
+    c.charged=true;c.attackCooldown=0;
+    events.push('evaded');
+  }
+}
+
+function advanceSpells(c,dt,px,pz,events){
+  for(let i=c.shots.length-1;i>=0&&!c.result;i--){
+    const s=c.shots[i],hostile=s.type==='hostile';
+    const dx=(hostile?px:c.enemyX)-s.x,dz=(hostile?pz:c.enemyZ)-s.z;
+    // Test the whole segment so a low frame rate cannot skip a small target.
+    const step=Math.min(s.life,dt);
+    const nearest=Math.max(0,Math.min(step,(dx*s.vx+dz*s.vz)/(s.vx*s.vx+s.vz*s.vz||1)));
+    const radius=s.type==='wave'?SPELLS.wave.radius:hostile ? .47 : .39;
+    const hit=Math.hypot(dx-s.vx*nearest,dz-s.vz*nearest)<=radius;
+    s.x+=s.vx*step;s.z+=s.vz*step;s.life-=step;
+    if(!hit&&s.life>0)continue;
+    c.shots.splice(i,1);
+    if(hostile)resolveEnemyAttack(c,hit,events);
+    else if(hit){
+      if(s.type==='wave')c.slowUntil=c.time+2;
+      resolveHit(c,s.damage,events);
+    }else events.push('miss');
+  }
+  const zone=c.zone;
+  if(!zone||c.result||c.time<zone.next)return;
+  if(Math.hypot(c.enemyX-zone.x,c.enemyZ-zone.z)<=SPELLS.star.radius)resolveHit(c,1,events);
+  else events.push('miss');
+  zone.next+=.46;
+  if(++zone.pulses===3)c.zone=null;
 }
 
 // Runtime positions deliberately stay outside the save. The scene owns the real
@@ -274,6 +339,8 @@ export function stepCombat(combat,dt,input = {}) {
   combat.attackCooldown = Math.max(0,combat.attackCooldown-step);
   combat.dodgeCooldown = Math.max(0,combat.dodgeCooldown-step);
   combat.enemyCooldown = Math.max(0,combat.enemyCooldown-step);
+  combat.waveCooldown=Math.max(0,combat.waveCooldown-step);
+  combat.starCooldown=Math.max(0,combat.starCooldown-step);
   const px = Number.isFinite(input.playerX) ? input.playerX : combat.enemyX;
   const pz = Number.isFinite(input.playerZ) ? input.playerZ : combat.enemyZ+1;
   const dx = px-combat.enemyX, dz = pz-combat.enemyZ, range = Math.hypot(dx,dz);
@@ -285,40 +352,47 @@ export function stepCombat(combat,dt,input = {}) {
     combat.invulnerableUntil = combat.time + .65;
     events.push('dodge');
   }
+  advanceSpells(combat,step,px,pz,events);
+  if(combat.result)return events;
   if (input.attack && combat.attackCooldown <= 0) {
     combat.attackCooldown = land?.65:combat.toolLevel ? .75 : 1;
     if (range <= (land?3.7:6)) {
-      combat.lastDamage=Math.max(1,combat.toolLevel)+(combat.charged?2:0);
-      combat.hitAt=combat.time;
+      const damage=Math.max(1,combat.toolLevel)+(combat.charged?2:0);
+      launch(combat,'attack',px,pz,combat.enemyX,combat.enemyZ,land?7:9,range+.1,damage);
       combat.charged=false;
-      combat.enemyHp = Math.max(0,combat.enemyHp-combat.lastDamage);
-      events.push('hit');
-      if (!combat.enemyHp) { combat.result = 'victory'; events.push('victory'); return events; }
+      events.push('launch');
     } else events.push('miss');
+  }
+  const skill=input.skill;
+  if((skill==='wave'||skill==='star')&&!combat[skill+'Cooldown']){
+    const target=spellTarget(combat,skill,px,pz,input.aim);
+    combat[skill+'Cooldown']=SPELLS[skill].cooldown;
+    combat.castAt=combat.time;
+    if(skill==='wave')launch(combat,skill,px,pz,target.x,target.z,SPELLS.wave.speed,SPELLS.wave.range,2);
+    else combat.zone={...target,next:combat.time+SPELLS.star.delay,pulses:0};
+    events.push(skill);
   }
 
   const reef = combat.kind === 'reef';
   if (combat.phase === 'chase') {
     if (!land && range > 2.1) {
-      const speed = reef ? 1.15 : 1.75, move = Math.min(range-2.1,speed*step);
+      const speed = (reef ? 1.15 : 1.75)*(combat.time<combat.slowUntil ? .32 : 1), move = Math.min(range-2.1,speed*step);
       combat.enemyX += dx/range*move; combat.enemyZ += dz/range*move;
     }
-    if (range < (land?3.7:reef ? 3 : 2.4) && combat.enemyCooldown <= 0) {
+    if (range < (land?5:reef ? 5 : 2.4) && combat.enemyCooldown <= 0) {
       combat.phase = 'windup'; combat.phaseTime = reef ? 1.25 : .85;
+      combat.lock=(land||reef)&&combat.volleys++%2===0?{x:px,z:pz}:null;
       events.push('warning');
     }
   } else {
     combat.phaseTime -= step;
     if (combat.phaseTime <= 0) {
       if (combat.phase === 'windup') {
-        if (range < reach && combat.time >= combat.invulnerableUntil) {
-          combat.playerHp = Math.max(0,combat.playerHp-1); events.push('hurt');
-          if (!combat.playerHp) { combat.result = 'defeat'; events.push('defeat'); return events; }
-        } else {
-          combat.charged=true;
-          combat.attackCooldown=0;
-          events.push('evaded');
-        }
+        if(combat.lock){
+          launch(combat,'hostile',combat.enemyX,combat.enemyZ,combat.lock.x,combat.lock.z,5,6,1);
+          combat.lock=null;
+          events.push('hostile');
+        }else resolveEnemyAttack(combat,range<reach,events);
         combat.phase = 'recover'; combat.phaseTime = .6; combat.enemyCooldown = reef ? 1.8 : 1.35;
       } else { combat.phase = 'chase'; combat.phaseTime = 0; }
     }

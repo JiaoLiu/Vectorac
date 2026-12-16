@@ -183,6 +183,66 @@ try {
   assert.equal(migrated.homestead.houseStage,0);
   assert.deepEqual(browser.errors,[]);
   console.log('Old saves retain cards, fish, ruins and castle progress; no browser runtime errors.');
+  await tap('[data-home-close]');
+  await waitFor('!document.querySelector("[data-home-guide]").hidden');
+  await tap('[data-home-guide]');
+  await waitFor('document.querySelector(".site-action:not([hidden])")?.dataset.site==="house"');
+  await tap('[data-home-guide]');
+  await waitFor('document.querySelector(".site-action:not([hidden])")?.dataset.site==="shrine"');
+  await tap('[data-site-act]');
+  await waitFor('!document.querySelector(".battle-wheel").hidden');
+  const wave=await point('[data-combat=wave]');
+  await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[wave]});
+  await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:wave.x-165,y:wave.y}]});
+  await waitFor('document.querySelector(".battle-wheel").dataset.aim==="cancel"');
+  await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  assert.equal(await evaluate('document.querySelector("[data-combat=wave]").disabled'),false);
+  await tap('[data-combat=wave]');
+  await waitFor('document.querySelector("[data-combat=wave]").disabled');
+  await tap('[data-combat=star]');
+  await waitFor('document.querySelector(".battle-wheel").hasAttribute("data-zone")');
+  await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[await point('[data-combat=attack]')]});
+  try { await waitFor('document.querySelector(".battle-wheel").hidden',11000); }
+  finally { await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}); }
+  assert.equal((await home()).inventory.crystal,1);
+  assert.equal((await stored()).stamps,110);
+  assert.deepEqual(browser.errors,[]);
+  console.log('Touch aiming, cancel, wave, star and held attacks defeat the guardian and settle once.');
+
+  await tap('[data-atlas-toggle]');
+  await tap('[data-route=homestead]');
+  const position='document.querySelector(".voyage-panel").dataset.position';
+  const input='document.querySelector(".harbor").dataset.input';
+  const dock='!document.querySelector("[data-boarding]").hidden';
+  const touch=(type,touchPoints)=>send('Input.dispatchTouchEvent',{type:'touch'+type,touchPoints});
+  const key=(code,on)=>send('Input.dispatchKeyEvent',{type:on?'keyDown':'keyUp',key:code.toLowerCase(),code:'Key'+code});
+  await waitFor(position+'.includes("28.55")');
+  const start=await evaluate(position);
+  const ground=[{x:155,y:320,id:1}];
+  await touch('Start',ground);await touch('End',[]);await delay(450);
+  assert.equal(await evaluate(position),start,'tap must not move the walker');
+  const joy=await point('.voyage-stick');
+  await touch('Start',[joy]);await touch('Move',[{...joy,y:joy.y+45}]);
+  try { await waitFor(dock,8000); } finally { await touch('End',[]); }
+  await tap('[data-boarding]');
+  await waitFor('document.querySelector(".harbor").dataset.activity==="sail"');
+  assert.equal(await evaluate(position),'26.0 / 34.9');
+  await key('W',true);await waitFor('!('+dock+')');await key('W',false);
+  assert.equal(await evaluate(input),'keyboard');
+  assert.equal(await evaluate('document.querySelector(".voyage-stick").offsetWidth'),0);
+  await key('S',true);await waitFor(dock);await key('S',false);
+  await key('F',true);await key('F',false);
+  await waitFor('document.querySelector(".harbor").dataset.activity==="homestead"');
+  await evaluate("Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[{connected:true,mapping:'standard',buttons:[],axes:[0,-1,0,0]}]})");
+  await waitFor(input+'==="gamepad"');await waitFor('!('+dock+')');
+  await touch('Start',ground);await touch('End',[]);await delay(200);
+  const still=await evaluate(position);
+  await delay(400);
+  assert.equal(await evaluate(position),still,'held pad cannot take over after touch');
+  assert.equal(await evaluate(input),'touch');
+  await evaluate('delete navigator.getGamepads');
+  assert.deepEqual(browser.errors,[]);
+  console.log('Canvas tap stays put; joystick boarding, keyboard sailing, docking and exclusive simulated gamepad pass.');
 } finally {
   await browser.close();
   if(process.env.NIGHTPOST_REVIEW!=='1')await rm(browser.output,{recursive:true,force:true});

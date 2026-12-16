@@ -6,6 +6,9 @@ export const fortGround={x:2.8,z:-14.4,sx:7.9,sz:5.8,variant:12};
 export const homesteadGround={x:26,z:21.35,sx:10.8,sz:9.2,variant:17};
 export const homesteadHouse={x:26,z:24.8};
 export const homesteadDock={x:26,z:33.5};
+export function nearDock(p,afloat=false){
+  return Math.hypot(p.x-homesteadDock.x,p.z-homesteadDock.z)<=(afloat?3:1.35);
+}
 export const shrine={x:26,z:16.45};
 export const houseDoor={x:homesteadHouse.x,z:homesteadHouse.z+1.65};
 export const expeditionPoint={x:40,z:34};
@@ -38,6 +41,9 @@ export function onGround([x,z],g,margin=1) {
   return Math.hypot((x-g.x)/g.sx,(z-g.z)/g.sz)<=margin;
 }
 export function homesteadPoint(x,z,houseStage=3) {
+  // Keep the walker on the boards, with an overlap at the shore for entering from either side.
+  if(z>28.52 && Math.abs(x-homesteadDock.x)<.8)
+    return [homesteadDock.x+limit(x-homesteadDock.x,-.34,.34),Math.min(z,homesteadDock.z-.25)];
   let dx=x-homesteadGround.x,dz=z-homesteadGround.z;
   const radius=Math.hypot(dx/homesteadGround.sx,dz/homesteadGround.sz);
   if(radius>.79){dx*=.79/radius;dz*=.79/radius;}
@@ -50,7 +56,7 @@ export function homesteadPoint(x,z,houseStage=3) {
   return [x,z];
 }
 export function homesteadStep(s,dt,yaw,controls,houseStage=3) {
-  const steer=controls.stickX||controls.steer,thrust=controls.thrust||controls.stickY||0;
+  const steer=controls.stickX||controls.steer||0,thrust=controls.thrust||controls.stickY||0;
   let [dx,dz]=screenMotion(steer,thrust,yaw);
   if(steer||thrust)s.target=null;
   else if(s.target){
@@ -206,7 +212,7 @@ export function collectRelic(state,index,swimmer) {
   if(mask&(1<<index) || !nearRelic(relics[index],swimmer))return null;
   return {...state,reefMarks:mask|(1<<index)};
 }
-function screenMotion(steer,thrust,yaw){
+export function screenMotion(steer,thrust,yaw){
   return [steer*Math.cos(yaw)-thrust*Math.sin(yaw),-steer*Math.sin(yaw)-thrust*Math.cos(yaw)];
 }
 export function swimStep(s,dt,yaw,controls) {
@@ -309,6 +315,7 @@ export function waterlineCoast(geometry,matrix,level=.035,samples=128) {
 }
 export function navigable(x,z,coasts,radius=1.18) {
   if(Math.abs(x)>60 || Math.abs(z)>60) return false;
+  if(z>28.4 && z<homesteadDock.z+radius && Math.abs(x-homesteadDock.x)<.48+radius)return false;
   return coasts.every(c=>{
     const dx=(x-c.x)/c.sx,dz=(z-c.z)/c.sz;
     return Math.hypot(dx,dz)>c.outline(Math.atan2(dz,dx))+radius/Math.min(c.sx,c.sz);

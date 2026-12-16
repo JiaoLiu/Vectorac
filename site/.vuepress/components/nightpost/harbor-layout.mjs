@@ -1,5 +1,5 @@
 import { FISH_TENSION_WARNING, SHOAL_BONUS, castLine, fisheries, fishSpecies, hookFish, requiresRelease, stepFishing } from './harbor-activities.mjs';
-import { climates, courtStations, floorNames, fortGround, homeSites, houseDoor, homesteadHouse, homesteadNpc, homesteadPlots, mainGround, nearbySite, nearRelic, northRoad, onGround, orchardRoad, reefFish, relics, shrine } from './harbor-world.mjs';
+import { climates, courtStations, floorNames, fortGround, homeSites, houseDoor, nearDock, homesteadNpc, homesteadPlots, nearbySite, nearRelic, northRoad, onGround, orchardRoad, reefFish, relics, shrine } from './harbor-world.mjs';
 import { sights, stops } from './harbor-markup.mjs';
 
 export const initial = [0, 3.6];
@@ -62,7 +62,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
   } catch {}
   let receiptPin, scene, frame=0, flight, closed=false, from=performance.now(), elapsed=0;
   let current=initial, heading=Math.PI, phase, onScreen=true, lastFrame=-Infinity;
-  let makeScene, dusk=false, activity='roam', recipient, cast, holding=false, fishFrame=0, fishLast=0, fishPaint=0, walking;
+  let makeScene, dusk=false, activity='roam', recipient, cast, holding=false, fishFrame=0, fishLast=0, fishPaint=0;
   let reelPress=false, zone=fisheries[0];
   let homeRules,homeTab='inventory',homeDirty=true,homePaint=0,selectedPlot='plot-a';
   let combat=null,combatKind=null,combatRun=0,attackQueued=false,dodgeQueued=false;
@@ -81,7 +81,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     floor=index;station=-1;use.hidden=true;
     voyage.dataset.floor=String(floor);
     title.textContent=(floor+1)+'F · '+floorNames[floor];
-    hint.textContent=floor?'点地面走动，或点下方地点前往。':'点地板走动，或选择地点走过去。';
+    hint.textContent='自由走动或选择地点前往';
     for(const b of voyage.querySelectorAll('[data-floor]'))b.setAttribute('aria-pressed',String(Number(b.dataset.floor)===floor));
     for(const b of voyage.querySelectorAll('[data-station]'))b.hidden=(courtStations[b.dataset.station].floor||0)!==floor;
     setCamera('court',floor);
@@ -159,7 +159,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     if(id!==siteId){siteId=id;siteIndex=0;}
     if(!p.target&&walkingToSite){
       walkingToSite=false;
-      hint.textContent=id==='shrine'?'进入石阵挑战 · 离开即可撤退':'点材料采集 · 靠近工地建造';
+      hint.textContent=id==='shrine'?'进入石阵挑战 · 离开即可撤退':'靠近材料采集 · 沿栈桥登船';
     }
     if(!id||busy||p.target){siteBar.hidden=true;return;}
     const choices=siteOptions(id,h,Date.now());
@@ -254,7 +254,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     if(!scene)return false;
     const p=scene.homestead;
     if(Math.hypot(p.x-x,p.z-z)<=range)return true;
-    p.target=[x,z];hint.textContent='正在走向目标，也可以点地面或用 WASD 移动。';return false;
+    p.target=[x,z];hint.textContent='正在前往 · 手动移动可中断';return false;
   }
   function applyHome(name,args,success){
     const next=homeAction(name,...args);
@@ -377,11 +377,55 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     return false;
   }
   const marker=root.querySelector('.sea-target');
-  const attack=expeditionPad.querySelector('[data-combat=attack]');
-  const dodge=expeditionPad.querySelector('[data-combat=dodge]');
+  const wheel=root.querySelector('.battle-wheel');
+  const skills=Object.fromEntries([...wheel.querySelectorAll('button')].map(b=>[b.dataset.combat,b]));
+  let casting=null,skillQueued=null,firing=null;
+  function resetCast(){
+    if(combat)combat.aim=null;
+    casting=skillQueued=firing=null;
+    attackQueued=dodgeQueued=false;
+    delete wheel.dataset.aim;
+  }
+  function battleControls(show){
+    resetCast();
+    wheel.hidden=!show;
+    root.toggleAttribute('data-battle',show);
+    if(show)paintBattle();
+    else {
+      for(const b of Object.values(skills))b.lastElementChild.textContent='';
+      wheel.removeAttribute('data-zone');delete wheel.dataset.airborne;
+    }
+  }
+  function queueSkill(skill,aim){
+    if(!combat||combat.result||wheel.hidden)return;
+    if(skill==='attack')attackQueued=true;
+    else if(skill==='dodge')dodgeQueued=true;
+    else skillQueued={skill,aim};
+  }
+  function paintBattle(){
+    const text=combat.charged?'反击':'普攻';
+    const label=skills.attack.querySelector('span');
+    if(label.textContent!==text)label.textContent=text;
+    skills.attack.toggleAttribute('data-charged',combat.charged);
+    for(const [id,b] of Object.entries(skills)){
+      const left=combat[id+'Cooldown'];
+      b.disabled=(left>0&&!(id==='attack'&&firing!==null))||(id==='dodge'&&!engaged);
+      const value=left>0?left.toFixed(1):'';
+      if(b.lastElementChild.textContent!==value)b.lastElementChild.textContent=value;
+    }
+    wheel.dataset.airborne=combat.shots.length;
+    wheel.toggleAttribute('data-zone',!!combat.zone);
+  }
   let loot=null,engaged=false,readyAt=0;
   const sailing=()=>activity==='sail'||activity==='expedition';
+  const boarding=root.querySelector('[data-boarding]');
+  function canBoard(){
+    if(!scene||!homePanel.hidden||!routes.hidden||!skyPanel.hidden)return false;
+    if(sailing())return nearDock(scene.sailing(),true)&&(!engaged||combat?.result||expeditionSettled);
+    return activity==='homestead'&&!combat&&nearDock(scene.homestead);
+  }
   function clearEncounter(){
+    battleControls(false);
     combat=combatKind=loot=null;
     engaged=attackQueued=dodgeQueued=salvageHolding=expeditionSettled=false;
     salvageProgress=readyAt=0;
@@ -405,12 +449,11 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     }
     expeditionLast=performance.now();
     salvageButton.hidden=!salvage;
-    attack.hidden=dodge.hidden=salvage;
-    attack.disabled=dodge.disabled=false;
-    expeditionPad.hidden=false;
+    battleControls(!salvage);
+    expeditionPad.hidden=!salvage;
     scene.expeditionState(combatKind,combat,false,loot);
     if(activity==='expedition'||salvage)engage();
-    else hint.textContent='点攻击迎战，或继续航行';
+    else hint.textContent='长按普攻连发 · 拖动技能瞄准';
   }
   function engage(){
     if(engaged)return;
@@ -425,6 +468,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     const next=homeAction('settleExpedition',combatRun,Date.now());
     if(!next){hint.textContent='结算未成功，请重试同一事件。';return;}
     expeditionSettled=true;salvageHolding=false;homeDirty=true;
+    battleControls(false);
     expeditionPad.hidden=marker.hidden=true;
     const reward=homeRules.EXPEDITIONS[combatKind];
     title.textContent='远征完成 · '+reward.name;hint.textContent=`获得 ${homeRules.materialText(reward.reward)}，+${reward.stamps} 邮票。`;
@@ -437,11 +481,11 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     clearEncounter();
     combatKind='guardian';
     combat=homeRules.createCombat(combatKind,Math.max(h.tools.pick,h.tools.axe));
-    attack.hidden=dodge.hidden=expeditionPad.hidden=false;
-    attack.disabled=dodge.disabled=false;salvageButton.hidden=true;
+    battleControls(true);
+    salvageButton.hidden=true;
     engaged=true;expeditionLast=performance.now();
     scene.expeditionState(combatKind,combat);
-    hint.textContent='红圈收尾时闪避 · 反击伤害 +2';
+    hint.textContent='长按普攻连发 · 拖动技能瞄准';
   }
   function updateGuardian(now){
     const p=scene.homestead;
@@ -461,6 +505,12 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     if(!scene||!homeRules)return;
     const ship=scene.sailing(),time=Date.now();
     voyage.dataset.position=ship.x.toFixed(1)+' / '+ship.z.toFixed(1);
+    if(nearDock(ship,true)&&(!engaged||combat?.result||expeditionSettled)){
+      if(combatKind)clearEncounter();
+      title.textContent='家园栈桥';
+      hint.textContent='向外海航行，或在这里下船';
+      return;
+    }
     if(!combatKind||expeditionSettled){
       if(time<readyAt)return;
       const remaining=Math.ceil((getHomestead().expedition.cooldownUntil-time)/1000);
@@ -491,32 +541,50 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
       if(salvageProgress>=1.6)finishExpedition();
       return;
     }
-    if(!engaged&&attackQueued)engage();
+    if(!engaged&&(attackQueued||skillQueued))engage();
     fightStep(ship,dt);
     if(combat.result==='victory')finishExpedition();
     if(combat.result==='defeat'){
-      marker.hidden=attack.hidden=dodge.hidden=true;retryButton.hidden=false;
+      battleControls(false);
+      marker.hidden=true;expeditionPad.hidden=retryButton.hidden=false;
       hint.textContent='船体受损，材料已保留。可重新挑战。';
     }
   }
   function fightStep(ship,dt){
     const land=combatKind==='guardian';
-    const events=engaged?homeRules.stepCombat(combat,dt,{playerX:ship.x,playerZ:ship.z,attack:attackQueued,dodge:dodgeQueued}):[];
+    if(casting&&!casting.cancel)combat.aim={skill:casting.skill,...homeRules.spellTarget(combat,casting.skill,ship.x,ship.z,casting.aim)};
+    const events=engaged?homeRules.stepCombat(combat,dt,{
+      playerX:ship.x,playerZ:ship.z,attack:attackQueued||firing!==null,dodge:dodgeQueued,...skillQueued,
+    }):[];
+    skillQueued=null;
     attackQueued=dodgeQueued=false;
-    if(events.includes('hit'))sound('impact');
+    for(const cue of ['launch','wave','star','hostile'])if(events.includes(cue))sound(cue);
+    if(events.includes('hit')){
+      sound('impact');
+      const [x,y]=coord(combat.enemyX,land?1.72:1,combat.enemyZ);
+      const damage=document.createElement('b');
+      damage.className='battle-damage';
+      damage.textContent='−'+combat.lastDamage;
+      damage.style.left=Math.max(26,Math.min(root.clientWidth-26,x+34))+'px';
+      damage.style.top=Math.max(44,y)+'px';
+      root.append(damage);
+      const frames=motion.matches?[{opacity:1},{opacity:0}]:[
+        {transform:'translateY(8px) scale(.75)'},{transform:'translateY(-6px) scale(1.3)',offset:.22},
+        {transform:'translateY(-36px)',opacity:0},
+      ];
+      damage.animate(frames,{duration:650}).finished.finally(()=>damage.remove());
+    }
     if(events.includes('dodge'))sound('flip');
-    if(events.includes('warning'))hint.textContent='蓄力中，红圈收尾时闪避！';
+    if(events.includes('warning'))hint.textContent=combat.lock?'快离开红色轨迹！':'红圈收尾时闪避！';
     if(events.includes('hurt')){sound('obsidian');hint.textContent='受损 −1 · 闪避成功可反击';}
     if(events.includes('evaded'))hint.textContent='避开了！下一击伤害 +2';
-    if(events.includes('miss'))hint.textContent='距离太远，再靠近一些';
+    if(events.includes('miss'))hint.textContent='未命中 · 靠近或调整方向';
     if(events.includes('hit')&&combat.phase!=='windup')hint.textContent='命中！ −'+combat.lastDamage;
     if(ship.blocked)hint.textContent='前方受阻，请转向或倒船';
     const name=land?'星阙守卫':homeRules.EXPEDITIONS[combatKind].name;
     const distance=Math.hypot(ship.x-combat.enemyX,ship.z-combat.enemyZ);
     title.textContent=engaged?`${name} ${combat.enemyHp}/${combat.maxEnemyHp} · ${land?'体力':'船'} ${combat.playerHp}/4`:`发现${name} · ${distance.toFixed(1)} 米`;
-    const label=combat.charged?'反击 +2':'攻击';
-    if(attack.textContent!==label)attack.textContent=label;
-    attack.disabled=combat.attackCooldown>0;dodge.disabled=!engaged||combat.dodgeCooldown>0;
+    paintBattle();
   }
   function positionTarget(){
     if(!combatKind||expeditionSettled||combat?.result)return;
@@ -638,18 +706,13 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
   }
   function draw(now) {
     if(closed) return;
-    const time=motion.matches && !['sail','swim','homestead','expedition'].includes(activity) ? elapsed : Math.min((now-from)/1000, elapsed+.1);
+    const time=motion.matches && voyage.hidden ? elapsed : Math.min((now-from)/1000, elapsed+.1);
     elapsed=time;
     if(flight) {
       const progress=motion.matches?1:Math.min(1,(now-flight.start)/flight.duration);
       const [x,z,direction]=harborPoint(flight.points,ease(progress));
       current=[x,z]; heading=direction;
       if(progress===1) settle(true);
-    } else if(walking) {
-      const progress=motion.matches?1:Math.min(1,(now-walking.start)/walking.duration);
-      const [x,z,direction]=harborPoint(walking.points,ease(progress));
-      current=[x,z];heading=direction;
-      if(progress===1) { walking=null;root.removeAttribute('data-walking'); }
     }
     if(scene && (activity==='swim'||activity==='court'))Object.assign(scene.swim,getReef());
     if(scene&&getHomestead)scene.syncHomestead(getHomestead());
@@ -662,7 +725,12 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
       if(homeDirty){renderHome();homePaint=now;}
       else if(!homePanel.hidden && now-homePaint>=250){refreshHome(Date.now());homePaint=now;}
     }
-    if(scene?.render(time,current,Boolean(flight || walking),heading,motion.matches) || !scene) positionLabels();
+    if(scene?.render(time,current,Boolean(flight),heading,motion.matches) || !scene) positionLabels();
+    if(scene&&activity==='homestead'){
+      const {x,z}=scene.homestead;
+      voyage.dataset.position=x.toFixed(2)+' / '+z.toFixed(2);
+    }
+    boarding.hidden=!canBoard();
     if(scene && phase!==scene.seaState) { phase=scene.seaState;tideText.textContent=phase; }
     if(scene && activity==='swim')reefStatus();
     if(activity==='court' && station>=0) use.disabled=!scene?.atStation(station);
@@ -673,15 +741,18 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
   function tick(now) {
     frame=0;
     // Keep the courier responsive while capping the ambient sea to ~30 FPS.
-    if(flight || now-lastFrame>=1000/30-1) { draw(now); lastFrame=now; }
+    if(flight || now-lastFrame>=1000/30-1) {
+      if(scene&&!voyage.hidden)pollPad(Math.min(.1,(now-lastFrame)/1000));
+      draw(now); lastFrame=now;
+    }
     schedule();
   }
   function schedule() {
-    if(!frame && !closed && !document.hidden && (!motion.matches || ['sail','swim','homestead','expedition'].includes(activity)) && (flight || (scene && onScreen))) frame=requestAnimationFrame(tick);
+    if(!frame && !closed && !document.hidden && (!motion.matches || !voyage.hidden) && (flight || (scene && onScreen))) frame=requestAnimationFrame(tick);
   }
   function visibility() {
     cancelAnimationFrame(frame); frame=0;
-    if(document.hidden) { clearReceipt();settle(false);walking=null;root.removeAttribute('data-walking'); if(cast) resetFish('这一竿已收起。'); return; }
+    if(document.hidden) { clearReceipt();settle(false); if(cast) resetFish('这一竿已收起。'); return; }
     from=performance.now()-elapsed*1000;
     upgrade(); locate(); schedule();
   }
@@ -705,7 +776,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
   function mode(next,site='swim') {
     if(flight && next!==activity) return;
     if(!flight&&next!==activity)clearReceipt();
-    if(activity!==next) { person.hidden=true;recipient=null;walking=null;root.removeAttribute('data-walking'); }
+    if(activity!==next) { person.hidden=true;recipient=null; }
     if(activity==='fish' && next!=='fish') {
       resetFish();fishBook.hidden=true;
       fishPanel.querySelector('[data-fish-book]').setAttribute('aria-expanded','false');
@@ -717,6 +788,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     atlasOpen(false);
     skyOpen(false);
     stopHelm();
+    boarding.hidden=true;boarding.textContent=sailing()?'靠岸下船':'登船出海';
     station=-1;use.hidden=true;
     voyage.hidden=!['court','sail','swim','homestead','expedition'].includes(next);
     openHome(false);homeToggle.hidden=next!=='homestead';quick.hidden=true;gatherTarget=null;
@@ -726,7 +798,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
       title.textContent=next==='swim'?'珊瑚湾 · 浮潜':next==='sail'?'海上邮路 · 自由驾驶':next==='homestead'?'我的岛屿 · 采集与建设':next==='expedition'?'外海远征 · 正在准备':'潮汐堡 · 公会大厅';
       voyage.querySelector('[data-reef-pad]').hidden=next!=='swim';
       voyage.querySelector('[data-court-pad]').hidden=next!=='court';
-      voyage.querySelector('[data-sail-pad]').hidden=next==='court';
+      voyage.querySelector('[data-sail-pad]').hidden=next==='court'||next==='homestead';
       voyage.querySelector('[data-helm=back]').textContent=next==='swim'||next==='homestead'?'后退':'倒船';
       voyage.querySelector('[data-helm=go]').textContent=next==='homestead'?'前行':'前进';
       for(const [key,label] of [['left','左'],['right','右']]){
@@ -734,7 +806,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
         b.textContent=next==='swim'||next==='homestead'?(key==='left'?'←':'→'):(key==='left'?'↶':'↷');
         b.setAttribute('aria-label',label+(next==='swim'?'游':next==='homestead'?'走':'舵'));
       }
-      hint.textContent=next==='court'?'点地板走动，或选择地点走过去。':next==='homestead'?'点材料采集 · 靠近工地建造':'点水面前往，或按住控件掌舵。';
+      hint.textContent=next==='court'?'选择地点前往':next==='homestead'?'靠近材料采集 · 沿栈桥登船':'拖动转动视角';
     }
     root.dataset.activity=next;
     letter.hidden=next!=='post';
@@ -848,6 +920,10 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     const button=event.target.closest('button');
     if(!button) return;
     if(button===atlas){atlasOpen(routes.hidden);return;}
+    if(button===boarding){
+      if(canBoard())mode(sailing()?'homestead':'sail','dock');
+      return;
+    }
     if(homeControl(button))return;
     if(button.dataset.route){
       if(!scene || flight || cast)return;
@@ -899,7 +975,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
       hint.textContent=interact(station);draw(performance.now());return;
     }
     if(button.dataset.combat){
-      if(combat&&!combat.result){if(button.dataset.combat==='attack')attackQueued=true;else dodgeQueued=true;}
+      if(event.detail===0)queueSkill(button.dataset.combat);
       return;
     }
     if(sailing()&&button===retryButton){
@@ -991,19 +1067,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
       const [u,v]=scene.project(combat.enemyX,combatKind==='guardian'?1.6:.45,combat.enemyZ);
       if(Math.hypot(u-x,v-y)<45){attackQueued=true;return;}
     }
-    if(activity==='homestead' && homeRules&&!combat){
-      gatherTarget=null;
-      const nodes=getHomestead().nodes;
-      for(const [id,n] of Object.entries(homeRules.RESOURCE_NODES)){
-        if((nodes[id]?.respawnAt||0)>Date.now())continue;
-        const [u,v]=scene.project(n.x,.84,n.z);
-        if(Math.hypot(u-x,v-y)<26){visitResource(id);return;}
-      }
-      for(const [id,site] of Object.entries({...homeSites,house:homesteadHouse})){
-        const [u,v]=scene.project(site.x,id==='shrine'?1.6:.77,site.z);
-        if(Math.hypot(u-x,v-y)<27){walkToSite(id);return;}
-      }
-    }
+    if(activity!=='roam' && activity!=='swim')return;
     const hit=scene.inspect(x,y,elapsed);
     if(hit?.species && activity==='swim'){
       const result=observe(hit.species.id);
@@ -1018,19 +1082,40 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
       if(motion.matches) draw(performance.now());else schedule();
       return;
     }
-    if(hit && (onGround(hit,mainGround,.96) || onGround(hit,fortGround)) && !flight) {
-      if(activity==='post') {
-        const points=walkRoute(current,hit);
-        if(points.length>1) {
-          const length=points.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p[0]-points[i][0],p[1]-points[i][1]),0);
-          walking={points,start:performance.now(),duration:Math.max(320,length*235)};
-          root.dataset.walking='';
-        }
-      } else { scene.focus(...hit);root.dataset.camera='focus'; }
-      if(motion.matches) draw(performance.now()); else schedule();
-    }
   }
   const events=new AbortController(), options={signal:events.signal};
+  function pointSkill(e){
+    const dx=e.clientX-casting.x,dy=e.clientY-casting.y;
+    const length=Math.hypot(dx,dy);
+    casting.aim=length<10?null:scene.aimVector(dx/21,dy/21);
+    casting.cancel=length>142;
+    wheel.dataset.aim=casting.cancel?'cancel':casting.skill;
+    if(casting.cancel)combat.aim=null;
+  }
+  wheel.addEventListener('pointerdown',e=>{
+    const b=e.target.closest('[data-combat]');
+    if(!b||b.disabled||!combat||combat.result||e.button!==0)return;
+    e.preventDefault();
+    const skill=b.dataset.combat;
+    b.setPointerCapture(e.pointerId);
+    if(skill==='attack'){
+      firing=e.pointerId;attackQueued=true;
+    }else if(skill==='dodge')dodgeQueued=true;
+    else if(!casting){
+      casting={skill,id:e.pointerId,x:e.clientX,y:e.clientY};
+      pointSkill(e);
+    }
+  },options);
+  wheel.addEventListener('pointermove',e=>{if(casting?.id===e.pointerId)pointSkill(e);},options);
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])wheel.addEventListener(name,e=>{
+    if(e.pointerId===firing)firing=null;
+    if(casting?.id!==e.pointerId)return;
+    if(name==='pointerup'){
+      pointSkill(e);
+      if(!casting.cancel)queueSkill(casting.skill,casting.aim);
+    }
+    casting=null;combat.aim=null;delete wheel.dataset.aim;
+  },options);
   skyPanel.querySelector('[data-hour]').addEventListener('input',e=>{
     scene.setTime(Number(e.target.value)/60);draw(performance.now());
   },options);
@@ -1040,18 +1125,29 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     if(!routes.hidden && !e.target.closest('.harbor-atlas'))atlasOpen(false);
   },options);
   const stick=root.querySelector('.voyage-stick'),knob=stick.firstElementChild;
+  const defaultInput=()=>navigator.maxTouchPoints||matchMedia('(any-pointer:coarse)').matches?'touch':'keyboard';
+  root.dataset.input=defaultInput();
+  function selectInput(next){
+    if(next===root.dataset.input)return;
+    stopHelm();
+    root.dataset.input=next;
+  }
+  root.addEventListener('pointerdown',e=>{
+    selectInput(e.pointerType==='mouse'?'keyboard':'touch');
+  },{...options,capture:true});
   let stickId=null,stickRect,stickX=0,stickY=0;
   const held=new Map(), keyMap={ArrowUp:'go',ArrowDown:'back',ArrowLeft:'left',ArrowRight:'right',w:'go',s:'back',a:'left',d:'right',q:'rise',e:'sink'};
   function drive(){
     if(!scene)return;
     const keys=new Set(held.values());
     scene.helm.stickX=stickX;scene.helm.stickY=stickY;
-    scene.helm.steer=Number(keys.has('right'))-Number(keys.has('left'));
-    scene.helm.thrust=Number(keys.has('go'))-Number(keys.has('back'));
+    scene.helm.steer=stickId!==null?0:Number(keys.has('right'))-Number(keys.has('left'));
+    scene.helm.thrust=stickId!==null?0:Number(keys.has('go'))-Number(keys.has('back'));
     scene.helm.vertical=Number(keys.has('rise'))-Number(keys.has('sink'));
     if(keys.has('rise') || keys.has('sink'))scene.swim.cruise=0;
-    if(keys.size || stickId!==null){
+    if(keys.size || stickId!==null || stickX || stickY){
       scene.helm.target=scene.swim.target=null;
+      gatherTarget=null;walkingToSite=false;
       if(scene.homestead)scene.homestead.target=null;
       for(const pointer of pointers.values())pointer.moved=true;
     }
@@ -1069,13 +1165,13 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     stickId=null;stickX=stickY=0;knob.style.transform='';stick.removeAttribute('data-active');
   }
   stick.addEventListener('pointerdown',e=>{
-    if(stickId!==null || e.button!==0 || !scene)return;
+    if(stickId!==null || e.button!==0 || !scene||root.dataset.input!=='touch')return;
     e.preventDefault();stickId=e.pointerId;stickRect=stick.getBoundingClientRect();
     stick.setPointerCapture(stickId);stick.dataset.active='';moveStick(e);
   },options);
   stick.addEventListener('pointermove',moveStick,options);
   root.addEventListener('pointerdown',e=>{
-    const b=e.target.closest('[data-helm]');if(!b || !['sail','swim','homestead','expedition'].includes(activity))return;
+    const b=e.target.closest('[data-helm]');if(!b || voyage.hidden)return;
     e.preventDefault();b.setPointerCapture(e.pointerId);held.set(e.pointerId,b.dataset.helm);drive();
   },options);
   for(const name of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(name,e=>{
@@ -1083,15 +1179,66 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     if(salvageId===e.pointerId){salvageId=null;salvageHolding=false;}
     if(held.delete(e.pointerId))drive();
   },options);
+  function interactNear(){
+    const action=[boarding,siteAct,quick,use,pickup,retryButton].find(b=>!b.disabled&&b.getClientRects().length);
+    action?.click();
+  }
   document.addEventListener('keydown',e=>{
-    if(combat&&!combat.result&&(e.key===' '||e.key==='Shift')&&!e.repeat){
-      e.preventDefault();if(e.key===' ')attackQueued=true;else dodgeQueued=true;return;
-    }
-    if(!['sail','swim','homestead','expedition'].includes(activity) || !keyMap[e.key] || e.target.matches('select,input'))return;
-    e.preventDefault();held.set(e.code,keyMap[e.key]);drive();
+    if(voyage.hidden||e.ctrlKey||e.metaKey||e.altKey||e.target.matches('select,input,textarea'))return;
+    const skill=combat&&!combat.result&&({Space:'attack',ShiftLeft:'dodge',ShiftRight:'dodge',KeyQ:'wave',KeyE:'star'})[e.code];
+    const dir=keyMap[e.key.length===1?e.key.toLowerCase():e.key];
+    if(!skill&&!dir&&e.code!=='KeyF')return;
+    e.preventDefault();
+    if(e.repeat)return;
+    selectInput('keyboard');
+    if(e.code==='KeyF'){interactNear();return;}
+    if(skill){queueSkill(skill);if(skill==='attack')firing='keyboard';return;}
+    if(activity!=='swim'&&(dir==='rise'||dir==='sink'))return;
+    held.set(e.code,dir);drive();
   },options);
+  // A held axis cannot reclaim control from a newer touch/key until released.
+  let padDown=0,padMoving=false,padBlocked=false;
+  function pollPad(dt){
+    if(!navigator.getGamepads||padBlocked)return;
+    let pad;
+    try {pad=Array.from(navigator.getGamepads()).find(p=>p?.connected&&p.mapping==='standard');}
+    catch {padBlocked=true;}
+    if(!pad){
+      if(root.dataset.input==='gamepad')selectInput(defaultInput());
+      padDown=0;padMoving=false;return;
+    }
+    const axis=i=>Math.abs(pad.axes[i])>.2?pad.axes[i]:0;
+    const x=axis(0),y=-axis(1),rx=axis(2),ry=axis(3);
+    const moving=!!(x||y||rx||ry);
+    const down=pad.buttons.reduce((mask,b,i)=>b.pressed?mask|(1<<i):mask,0);
+    const pressed=down&~padDown,fresh=pressed||(moving&&!padMoving);
+    padDown=down;padMoving=moving;
+    if(document.hidden||!document.hasFocus())return;
+    if(fresh)selectInput('gamepad');
+    if(root.dataset.input!=='gamepad')return;
+    if(rx||ry)scene.orbit(rx*dt*320,-ry*dt*240);
+    const length=Math.max(1,Math.hypot(x,y));
+    stickX=x/length;stickY=y/length;
+    if(activity==='swim'){
+      for(const [mask,key] of [[16,'rise'],[32,'sink']]){
+        if(down&mask)held.set(key,key);else held.delete(key);
+      }
+    }
+    drive();
+    if(!wheel.hidden){
+      firing=down&4?'gamepad':null;
+      if(pressed&4)queueSkill('attack');
+      if(pressed&2)queueSkill('dodge');
+      if(pressed&16)queueSkill('wave');
+      if(pressed&32)queueSkill('star');
+    }
+    if(!expeditionPad.hidden&&!salvageButton.hidden)salvageHolding=!!(down&1);
+    else if(pressed&1)interactNear();
+  }
   document.addEventListener('keyup',e=>{if(held.delete(e.code))drive();},options);
+  document.addEventListener('keyup',e=>{if(e.code==='Space'&&firing==='keyboard')firing=null;},options);
   function stopHelm(){
+    resetCast();
     held.clear();releaseStick();pointers.clear();attackQueued=dodgeQueued=salvageHolding=false;salvageId=null;
     if(scene)scene.swim.cruise=0;
     drive();
@@ -1110,7 +1257,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
   // joystick, held buttons, pinch zoom and fishing gestures in the game.
   shell.addEventListener('touchstart',event=>{
     if (event.touches.length===1 && layer.contains(event.target) && allowPagePan()) return;
-    if(event.cancelable && event.target.closest('.harbor-scene,.voyage-stick,[data-helm],[data-salvage],.fish-panel[data-phase=reel] [data-fish-action]'))
+    if(event.cancelable && event.target.closest('.harbor-scene,.voyage-stick,[data-helm],[data-combat],[data-salvage],.fish-panel[data-phase=reel] [data-fish-action]'))
       event.preventDefault();
   },{...options,passive:false,capture:true});
   salvageButton.addEventListener('pointerdown',event=>{
@@ -1203,7 +1350,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     deliver(route,correct) {
       const i=stops.findIndex(s=>s.route===route);
       if(closed || flight || i<0) return Promise.resolve(false);
-      walking=null;root.removeAttribute('data-walking');root.dataset.arrival='traveling';
+      root.dataset.arrival='traveling';
       person.hidden=true;recipient=null;
       if(scene) setCamera('follow',i);
       root.setAttribute('aria-busy','true');

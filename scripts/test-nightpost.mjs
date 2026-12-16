@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { cards, cardById, harborRoutes, jobs, parallelPrints, routes } from '../site/.vuepress/components/nightpost/catalog.mjs';
 import { FINALE_ODDS, collectPack, deliver, finaleBand, initialState, isCollected, loadState, markRevealed, openPack, readFishCounts, recordCatch } from '../site/.vuepress/components/nightpost/rules.mjs';
 import { FISH_TENSION_WARNING, SHOAL_BONUS, castLine, fisheries, fishSpecies, hookFish, stepFishing } from '../site/.vuepress/components/nightpost/harbor-activities.mjs';
-import { advanceClock,courtAction,courtStations,createFleet,dolphinTrack,dolphinWaters,expeditionPoint,fortGround,hallPoint,homesteadDock,homesteadGround,homesteadHouse,homesteadNpc,homesteadPlots,homesteadPoint,homesteadStep,localHour,mainGround,mountainPeaks,navigable,northRoad,onGround,orchardRoad,skyAt,stepFleet,waterlineCoast } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
+import { advanceClock,courtAction,courtStations,createFleet,dolphinTrack,dolphinWaters,expeditionPoint,fortGround,hallPoint,homesteadDock,homesteadGround,homesteadHouse,homesteadNpc,homesteadPlots,homesteadPoint,homesteadStep,localHour,mainGround,mountainPeaks,navigable,nearDock,northRoad,onGround,orchardRoad,skyAt,stepFleet,waterlineCoast } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
 import { climates,collectRelic,observeFish,reefFish,relics,setHour,swimStep,weatherAt } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
 import { bedDepth,depthStep,diveLimit,diveSites,gates,passGate,swimPoint } from '../site/.vuepress/components/nightpost/harbor-world.mjs';
 import { makeWater,waveField } from '../site/.vuepress/components/nightpost/harbor-water.mjs';
@@ -317,6 +317,9 @@ test('a guardian counter consumes one charge and cannot grant a second reward or
   g.phase='windup';g.phaseTime=.01;
   assert.ok(home.stepCombat(g,.05,{...position,dodge:true}).includes('evaded'));
   home.stepCombat(g,.05,{...position,attack:true});
+  assert.equal(g.enemyHp,10);
+  assert.equal(g.shots[0].damage,3);
+  for(let i=0;i<5;i++)home.stepCombat(g,.05,position);
   assert.equal(g.lastDamage,3);
   for(let i=0;i<200&&!g.result;i++)home.stepCombat(g,.05,{...position,attack:true});
   assert.equal(g.lastDamage,1);
@@ -331,9 +334,19 @@ test('a guardian counter consumes one charge and cannot grant a second reward or
 });
 test('the homestead dock and expedition water remain reachable by the postal boat',()=>{
   const coasts=gameCoasts();
-  assert.ok(navigable(homesteadDock.x,homesteadDock.z,coasts));
+  const walker={x:26,z:28.55};
+  assert.ok(!nearDock(walker));
+  for(let i=0;i<60;i++)homesteadStep(walker,.05,.04,{thrust:-1});
+  assert.ok(nearDock(walker));
+  assert.equal(walker.z,homesteadDock.z-.25);
+  for(let i=0;i<10;i++)homesteadStep(walker,.05,0,{steer:1});
+  assert.ok(Math.abs(walker.x-homesteadDock.x)<.48);
+  for(let i=0;i<48;i++)homesteadStep(walker,.05,0,{thrust:1});
+  assert.ok(walker.z<28);
+  assert.ok(!navigable(homesteadDock.x,homesteadDock.z,coasts));
   assert.ok(navigable(expeditionPoint.x,expeditionPoint.z,coasts));
-  const boat={...homesteadDock,h:0,player:true};
+  const boat={x:homesteadDock.x,z:homesteadDock.z+1.4,h:0,player:true};
+  assert.ok(nearDock(boat,true)&&navigable(boat.x,boat.z,coasts));
   for(let i=0;i<1000&&Math.hypot(boat.x-expeditionPoint.x,boat.z-expeditionPoint.z)>.3;i++)
     stepFleet([boat],.05,(x,z)=>navigable(x,z,coasts),{active:true,target:[expeditionPoint.x,expeditionPoint.z]});
   assert.ok(Math.hypot(boat.x-expeditionPoint.x,boat.z-expeditionPoint.z)<.4);
@@ -731,8 +744,12 @@ test('harpoon range, cooldown, telegraphs and dodge drive both real combat outco
   combat.enemyCooldown=99;
   assert.deepEqual(home.stepCombat(combat,.05,{playerX:0,playerZ:0,attack:true}),['miss']);
   combat.enemyZ=-5;combat.attackCooldown=0;
-  assert.ok(home.stepCombat(combat,.05,{playerX:0,playerZ:0,attack:true}).includes('hit'));
+  assert.ok(home.stepCombat(combat,.05,{playerX:0,playerZ:0,attack:true}).includes('launch'));
+  assert.equal(combat.enemyHp,6);
+  assert.equal(combat.shots.length,1);
+  for(let i=0;i<11;i++)home.stepCombat(combat,.05,{playerX:0,playerZ:0});
   assert.equal(combat.enemyHp,5);
+  assert.equal(combat.shots.length,0);
   assert.ok(!home.stepCombat(combat,.05,{playerX:0,playerZ:0,attack:true}).includes('hit'),'attack cooldown prevents held-button hits');
   combat.enemyCooldown=99;
   while(!combat.result){combat.attackCooldown=0;home.stepCombat(combat,.05,{playerX:0,playerZ:0,attack:true});}
@@ -748,4 +765,45 @@ test('harpoon range, cooldown, telegraphs and dodge drive both real combat outco
   const beast=home.createCombat('reef',3,{x:0,z:0});beast.enemyZ=-4;beast.enemyCooldown=99;
   while(!beast.result){beast.attackCooldown=0;home.stepCombat(beast,.05,{playerX:0,playerZ:0,attack:true});}
   assert.equal(beast.result,'victory');assert.equal(beast.kind,'reef');
+});
+
+test('directional wave can miss, slows on impact and cannot bypass cooldown',()=>{
+  const player={playerX:0,playerZ:0};
+  for(const miss of [true,false]){
+    const c=home.createCombat('shark',0);
+    c.enemyZ=-5;
+    const cast={...player,skill:'wave',aim:miss?{x:1,z:0}:null};
+    assert.ok(home.stepCombat(c,.05,cast).includes('wave'));
+    assert.equal(c.enemyHp,6);
+    assert.ok(!home.stepCombat(c,.05,cast).includes('wave'));
+    for(let i=0;i<18;i++)home.stepCombat(c,.05,player);
+    assert.equal(c.enemyHp,miss?6:4);
+    assert.equal(c.slowUntil>c.time,!miss);
+    assert.equal(c.shots.length,0);
+  }
+});
+test('star fixes its field on cast and checks position separately on each pulse',()=>{
+  const g=home.createCombat('guardian'),pos={playerX:shrine.x,playerZ:shrine.z+2};
+  home.stepCombat(g,.05,{...pos,skill:'star'});
+  assert.equal(g.enemyHp,10);
+  for(let i=0;i<14;i++)home.stepCombat(g,.05,pos);
+  assert.equal(g.enemyHp,9);
+  g.enemyX+=2;
+  for(let i=0;i<9;i++)home.stepCombat(g,.05,pos);
+  assert.equal(g.enemyHp,9);
+  g.enemyX-=2;
+  for(let i=0;i<10;i++)home.stepCombat(g,.05,pos);
+  assert.equal(g.enemyHp,8);
+  assert.equal(g.zone,null);
+});
+test('guardian targets the old location; sidestepping avoids its bolt',()=>{
+  for(const moved of [true,false]){
+    const g=home.createCombat('guardian'),pos={playerX:shrine.x,playerZ:shrine.z+2};
+    for(let i=0;i<21;i++)home.stepCombat(g,.05,pos);
+    assert.deepEqual(g.lock,{x:pos.playerX,z:pos.playerZ});
+    if(moved)pos.playerX+=1.4;
+    for(let i=0;i<43;i++)home.stepCombat(g,.05,pos);
+    assert.equal(g.playerHp,moved?4:3);
+    assert.equal(g.charged,moved);
+  }
 });
