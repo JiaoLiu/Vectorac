@@ -61,7 +61,6 @@ export function harborMarkup() {
     </div>
     <div class="voyage-stick" aria-hidden="true"><i></i></div>
     <button data-boarding hidden></button>
-    <i class="look-reticle" aria-hidden="true"></i>
     <aside class="room-tools" hidden>
       <div data-room-options hidden>
         <output aria-live="polite"></output>

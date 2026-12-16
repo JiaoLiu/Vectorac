@@ -746,11 +746,7 @@ export function makeScene(root) {
   const sunset=new T.Color(0xe6a684);
   let width=0,height=0, pose=[...preset.home], goal=[...pose], tracking=false, duskLevel=+initialNight,camDirty=true;
   let lastTime=0,inside=false,aimY=2.28,targetY=2.28;
-  let cabin,inCabin=false,editSlot=-1,locked=false,aiming=false;
-  function crosshair(){
-    const range=T.MathUtils.clamp((1.11-pose[1])*5.6+.4,.4,6);
-    return {x:-Math.sin(pose[0])*range,z:-Math.cos(pose[0])*range};
-  }
+  let cabin,inCabin=false,editSlot=-1;
   const clockLabel=root.querySelector('[data-camera=sun]');
   function view(which, stopIndex) {
     const wasInside=inside;
@@ -850,14 +846,8 @@ export function makeScene(root) {
     look.set(x,swim.active?-swim.depth:aimY,z);
     if(sidePanel)look.x+=distance*Math.tan(camera.fov*Math.PI/360)*190/height;
     if(editing&&!sidePanel)look.z+=distance*Math.tan(camera.fov*Math.PI/360)*70/height;
-    if(locked&&(homeWalk.active||helm.active)){
-      const offset=crosshair();
-      look.x+=offset.x;look.z+=offset.z;
-      look.y=homeWalk.active?.82:.22;
-    }
     cameraDirection.set(Math.sin(yaw)*h,Math.sin(pitch)*distance,Math.cos(yaw)*h);
-    const keepInView=locked&&(homeWalk.active||helm.active)?Math.hypot(look.x-x,look.z-z)*2.45:0;
-    camera.position.copy(look).addScaledVector(cameraDirection,Math.max(aiming?.86:1,keepInView/distance));
+    camera.position.copy(look).add(cameraDirection);
     if(swim.active){
       const immersion=T.MathUtils.smoothstep(swim.depth,0,waterlineDepth);
       // Keep the chase camera in front of the pier while it crosses the surface.
@@ -1040,7 +1030,7 @@ export function makeScene(root) {
       stand(leader,.06,.33,-.68,0);
     } else if(homeWalk.active) {
       if(leader.person.parent!==scene)scene.add(leader.person);
-      const facing=locked&&fight?pose[0]+Math.PI:fight?Math.atan2((fight.aim?.x??fight.enemyX)-homeWalk.x,(fight.aim?.z??fight.enemyZ)-homeWalk.z):homeWalk.h;
+      const facing=fight?Math.atan2((fight.aim?.x??fight.enemyX)-homeWalk.x,(fight.aim?.z??fight.enemyZ)-homeWalk.z):homeWalk.h;
       stand(leader,homeWalk.x,.7+dodgeMotion*.38,homeWalk.z,facing,Math.sin(time*11)*(homeWalk.target||helm.thrust||helm.steer||helm.stickX||helm.stickY?1:0));
     } else {
       if(leader.person.parent!==scene)scene.add(leader.person);
@@ -1148,8 +1138,16 @@ export function makeScene(root) {
     zoom:ratio=>{tracking=false;goal[4]=T.MathUtils.clamp(goal[4]*ratio,.19,2.5);},
     helm,station:i=>{const s=courtStations[i];avatar.dest=[s.x,s.z];},
     homestead:homeWalk,
-    crosshair,
-    mouseView(active,zoom){locked=active;aiming=zoom;camDirty=true;},
+    cursorAim(x,y,combat){
+      const player=homeWalk.active?homeWalk:captain;
+      const level=homeWalk.active?1.55:.52;
+      const [u,v]=project(combat.enemyX,level,combat.enemyZ);
+      if(Math.hypot(x-u,y-v)<24)return {x:combat.enemyX-player.x,z:combat.enemyZ-player.z};
+      ray.setFromCamera({x:x/width*2-1,y:1-y/height*2},camera);
+      const {origin,direction}=ray.ray;
+      const distance=(origin.y-level)/Math.max(.001,-direction.y);
+      return {x:origin.x+direction.x*distance-player.x,z:origin.z+direction.z*distance-player.z};
+    },
     editRoom(slot){
       if(!inCabin)return;
       if(editSlot>=0&&slot<0)Object.assign(avatar,{x:0,z:2.85});

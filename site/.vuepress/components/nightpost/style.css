@@ -481,14 +481,8 @@ body[data-nightpost-view=jobs] {overscroll-behavior:none;}
   .room-tools button {min-height:clamp(30px,9.4vh,42px);font-size:12px;padding:1px;}
   .room-tools output {font-size:11px;}
 }
-.look-reticle {display:none;pointer-events:none;}
-.harbor[data-look] .look-reticle {display:block;position:absolute;z-index:8;left:50%;top:50%;transform:translate(-50%,-50%);
-  width:17px;height:17px;border-radius:50%;border:2px solid white;box-shadow:0 0 4px #10222c,inset 0 0 3px #10222c;
-  background:radial-gradient(circle,#fff5af 2px,transparent 2.5px);}
-.harbor[data-scope] .look-reticle {width:11px;height:11px;border-color:#ffdd81;}
-.harbor[data-look] .voyage-info::before {display:block;content:'Esc 释放鼠标';color:#f7ca83;font-size:12px;}
-.harbor[data-look] .room-tools::before {content:'B 布置 · F 出门 · Esc 释放鼠标';}
-.harbor[data-look][data-battle] .voyage-info::after {content:'左键 连发 · 右键 瞄准 · Q E 技能 · Shift 闪避';}
+[data-input=keyboard][data-battle] .harbor-scene {cursor:crosshair;}
+[data-input=keyboard] .room-tools::before {content:"B 布置 · F 出门";}
 .jobs .harbor:not([data-input=touch]) :is(.voyage-stick,[data-sail-pad]),
 .jobs .harbor [data-sail-pad][hidden] {display:none!important;}
 .jobs .harbor[data-input=touch][data-activity=court] .voyage-panel {max-width:calc(100% - var(--stick,120px) - 46px);}
@@ -502,9 +496,9 @@ body[data-nightpost-view=jobs] {overscroll-behavior:none;}
 [data-input=keyboard] .voyage-info::after,[data-input=gamepad] .voyage-info::after {
   display:block;color:#a8e6dd;font:600 12px/1.5 system-ui;
 }
-[data-input=keyboard] .voyage-info::after {content:"WASD 移动 · F 互动";}
+[data-input=keyboard] .voyage-info::after {content:"WASD 移动 · 拖动转向 · F 互动";}
 [data-input=gamepad] .voyage-info::after {content:"左摇杆移动 · A 互动";}
-[data-input=keyboard][data-battle] .voyage-info::after {content:"空格 普攻 · Q E 技能 · Shift 闪避";}
+[data-input=keyboard][data-battle] .voyage-info::after {content:"左键 连发 · 右键拖动转向 · Q E 技能 · Shift 闪避";}
 [data-input=gamepad][data-battle] .voyage-info::after {content:"X 普攻 · LB RB 技能 · B 闪避";}
 @media (any-pointer:coarse), (max-width:960px) {
   .jobs .harbor:is([data-activity=cabin],[data-activity=court],[data-activity=swim],[data-activity=sail],[data-activity=homestead],[data-activity=expedition]) {

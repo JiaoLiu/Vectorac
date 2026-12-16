@@ -381,10 +381,10 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
   const marker=root.querySelector('.sea-target');
   const wheel=root.querySelector('.battle-wheel');
   const skills=Object.fromEntries([...wheel.querySelectorAll('button')].map(b=>[b.dataset.combat,b]));
-  let casting=null,skillQueued=null,firing=null;
+  let casting=null,skillQueued=null,firing=null,queuedAim=null;
   function resetCast(){
     if(combat)combat.aim=null;
-    casting=skillQueued=firing=null;
+    casting=skillQueued=firing=queuedAim=null;
     attackQueued=dodgeQueued=false;
     delete wheel.dataset.aim;
   }
@@ -559,9 +559,9 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     if(casting&&!casting.cancel)combat.aim={skill:casting.skill,...homeRules.spellTarget(combat,casting.skill,ship.x,ship.z,casting.aim)};
     const events=engaged?homeRules.stepCombat(combat,dt,{
       playerX:ship.x,playerZ:ship.z,attack:attackQueued||firing!==null,dodge:dodgeQueued,
-      shotAim:mouseLocked()?scene.crosshair():null,...skillQueued,
+      shotAim:firing==='mouse'?mouseAim():queuedAim,...skillQueued,
     }):[];
-    skillQueued=null;
+    skillQueued=queuedAim=null;
     attackQueued=dodgeQueued=false;
     for(const cue of ['launch','wave','star','hostile'])if(events.includes(cue))sound(cue);
     if(events.includes('hit')){
@@ -796,7 +796,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     const action=button.dataset.room;
     if(action==='exit')return mode('homestead','door');
     if(action==='edit'){
-      releaseMouse();stopHelm();
+      stopHelm();
       return selectSlot(slot<0?5:-1);
     }
     if(slot<0)return;
@@ -809,7 +809,6 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     if(flight && next!==activity) return;
     if(slot>=0)selectSlot(-1);
     roomBar.hidden=next!=='cabin';
-    if(!['court','cabin','sail','swim','homestead','expedition'].includes(next))releaseMouse();
     if(!flight&&next!==activity)clearReceipt();
     if(activity!==next) { person.hidden=true;recipient=null; }
     if(activity==='fish' && next!=='fish') {
@@ -863,7 +862,6 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     }
     else if(next==='roam' || next==='post') setCamera('home');
     positionLabels();
-    if(!voyage.hidden)captureMouse();
   }
   function select(route) {
     if(!scene) { mode('post'); return true; }
@@ -1060,11 +1058,13 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
   }
   function down(event) {
     if(!routes.hidden || !skyPanel.hidden)return;
-    if(event.pointerType==='mouse'&&!voyage.hidden&&slot<0&&layer.requestPointerLock){
-      if(mouseLocked())return;
-      if(!lockFailed){captureMouse();return;}
+    trackMouse(event);
+    const secondary=event.pointerType==='mouse' && event.button===2 && (activity==='roam'||(!voyage.hidden&&slot<0));
+    if(event.pointerType==='mouse'&&event.button===0&&combat&&!combat.result&&!wheel.hidden){
+      firing='mouse';attackQueued=true;queuedAim=mouseAim();
+      layer.setPointerCapture(event.pointerId);
+      return;
     }
-    const secondary=event.pointerType==='mouse' && event.button===2 && activity==='roam';
     if(!scene || (!secondary && event.button!==0) || pointers.size>=2) return;
     pointers.set(event.pointerId,{x:event.clientX,y:event.clientY,startX:event.clientX,startY:event.clientY,start:event.timeStamp,moved:pointers.size>0 || secondary || stickId!==null || held.size>0,pan:secondary || event.shiftKey});
     if (event.pointerType==='touch' && pointers.size===1 && allowPagePan()) {
@@ -1072,6 +1072,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     } else layer.setPointerCapture(event.pointerId);
   }
   function move(event) {
+    trackMouse(event);
     const pointer=pointers.get(event.pointerId);
     if(!pointer || !scene) return;
     const other=[...pointers.entries()].find(([id])=>id!==event.pointerId)?.[1];
@@ -1100,6 +1101,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     if(motion.matches) draw(performance.now()); else schedule();
   }
   function up(event) {
+    if(event.pointerType==='mouse'&&firing==='mouse')firing=null;
     const pointer=pointers.get(event.pointerId);
     pointers.delete(event.pointerId);
     if(!scene || !pointer || pointer.moved || event.timeStamp-pointer.start>500 || event.type!=='pointerup' || activity==='fish') return;
@@ -1173,58 +1175,19 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
   const stick=root.querySelector('.voyage-stick'),knob=stick.firstElementChild;
   const defaultInput=()=>navigator.maxTouchPoints||matchMedia('(any-pointer:coarse)').matches?'touch':'keyboard';
   root.dataset.input=defaultInput();
-  let lockFailed=false,lockPending=false;
-  const mouseLocked=()=>document.pointerLockElement===layer;
-  function captureMouse(){
-    if(!layer.requestPointerLock||mouseLocked()||lockPending||root.dataset.input!=='keyboard'||slot>=0||voyage.hidden)return;
-    lockPending=true;
-    try {
-      layer.requestPointerLock()?.catch(lockError);
-    }catch {lockError();}
+  // Aim from the visible cursor; moving it alone never steers the camera.
+  let cursor=null;
+  function mouseAim(){
+    if(!cursor||!combat||root.dataset.input!=='keyboard')return null;
+    const bounds=layer.getBoundingClientRect();
+    return scene.cursorAim(cursor.x-bounds.left,cursor.y-bounds.top,combat);
   }
-  function lockError(){
-    lockFailed=true;lockPending=false;
-    if(!closed&&!voyage.hidden)hint.textContent='未锁定鼠标 · 拖动转向';
+  function trackMouse(e){
+    if(e.pointerType==='mouse')cursor={x:e.clientX,y:e.clientY};
   }
-  function releaseMouse(){
-    if(mouseLocked())document.exitPointerLock();
-    root.removeAttribute('data-look');root.removeAttribute('data-scope');
-    scene?.mouseView(false,false);
-  }
-  document.addEventListener('pointerlockerror',lockError,options);
-  document.addEventListener('pointerlockchange',()=>{
-    lockPending=false;
-    if(!mouseLocked()){
-      if(root.hasAttribute('data-look')){releaseMouse();stopHelm();}
-      return;
-    }
-    if(voyage.hidden||slot>=0||root.dataset.input!=='keyboard'){releaseMouse();return;}
-    lockFailed=false;
-    root.dataset.look='';
-    scene.mouseView(true,false);
-  },options);
-  document.addEventListener('mousemove',e=>{
-    if(!mouseLocked()||!scene)return;
-    const speed=root.hasAttribute('data-scope')?.26:.49;
-    scene.orbit(e.movementX*speed,e.movementY*speed);
-  },options);
-  document.addEventListener('mousedown',e=>{
-    if(!mouseLocked())return;
-    if(e.button===2){
-      root.dataset.scope='';scene.mouseView(true,true);
-    }else if(e.button===0&&combat&&!combat.result){
-      firing='mouse';attackQueued=true;
-    }
-  },options);
-  document.addEventListener('mouseup',e=>{
-    if(e.button===0&&firing==='mouse')firing=null;
-    if(e.button===2&&mouseLocked()){
-      root.removeAttribute('data-scope');scene.mouseView(true,false);
-    }
-  },options);
+  layer.addEventListener('pointerleave',()=>{cursor=null;},options);
   function selectInput(next){
     if(next===root.dataset.input)return;
-    if(next!=='keyboard')releaseMouse();
     stopHelm();
     root.dataset.input=next;
   }
@@ -1294,7 +1257,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
       else interactNear();
       return;
     }
-    if(skill){queueSkill(skill,mouseLocked()?scene.crosshair():null);if(skill==='attack')firing='keyboard';return;}
+    if(skill){queueSkill(skill,mouseAim());if(skill==='attack')firing='keyboard';return;}
     if(activity!=='swim'&&(dir==='rise'||dir==='sink'))return;
     held.set(e.code,dir);drive();
   },options);
@@ -1344,7 +1307,7 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     resetCast();
     held.clear();releaseStick();pointers.clear();attackQueued=dodgeQueued=salvageHolding=false;salvageId=null;
     if(scene)scene.swim.cruise=0;
-    if(mouseLocked()){root.removeAttribute('data-scope');scene?.mouseView(true,false);}
+    cursor=null;
     drive();
   }
   window.addEventListener('orientationchange',stopHelm,options);
@@ -1390,7 +1353,6 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
   window.addEventListener('blur',()=>{holding=false;},options);
   document.addEventListener('keydown',event=>{
     if(event.key!=='Escape')return;
-    if(mouseLocked()){releaseMouse();stopHelm();return;}
     if(slot>=0){selectSlot(-1);return;}
     if(!homePanel.hidden){openHome(false);homeToggle.focus();return;}
     if(!routes.hidden){atlasOpen(false);atlas.focus();return;}
@@ -1472,7 +1434,6 @@ export function mountHarbor(root, { getFish, caught, interact, getReef, collect,
     },
     dispose() {
       if(closed) return;
-      releaseMouse();
       clearReceipt();
       cancelAnimationFrame(fishFrame);
       closed=true;makeScene=null;events.abort();settle(false);clearInterval(clockRefresh);cancelAnimationFrame(frame);resize.disconnect();intersection.disconnect();
