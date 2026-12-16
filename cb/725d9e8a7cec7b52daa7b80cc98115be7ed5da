@@ -1,0 +1,280 @@
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.0.8",
+  "base_commit_sha": "cb725d9e8a7cec7b52daa7b80cc98115be7ed5da",
+  "prompts": {
+    "27f41da6c57a495d": {
+      "agent_id": {
+        "tool": "trae",
+        "id": "6acdda8ef9e87c4613dc6b4e",
+        "model": "unknown"
+      },
+      "human_author": "Jiao <liujiao@cmhi.chinamobile.com>",
+      "messages": [],
+      "total_additions": 0,
+      "total_deletions": 0,
+      "accepted_lines": 451,
+      "overriden_lines": 0
+    },
+    "5058ed3dc1a97a8c": {
+      "agent_id": {
+        "tool": "trae",
+        "id": "6ac848ce090dc5dc9234c7bc",
+        "model": "unknown"
+      },
+      "human_author": "Jiao <liujiao@cmhi.chinamobile.com>",
+      "messages": [],
+      "total_additions": 0,
+      "total_deletions": 0,
+      "accepted_lines": 213,
+      "overriden_lines": 0
+    },
+    "bfcf2812a5394d1a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "019ffe24-0691-79c0-9329-ff854e9d5202",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Jiao <liujiao@cmhi.chinamobile.com>",
+      "messages": [],
+      "total_additions": 0,
+      "total_deletions": 0,
+      "accepted_lines": 9,
+      "overriden_lines": 0
+    },
+    "dafa53d24eba03ae": {
+      "agent_id": {
+        "tool": "trae",
+        "id": "6ae40b87c4d2a6775a0b762d",
+        "model": "unknown"
+      },
+      "human_author": "Jiao <liujiao@cmhi.chinamobile.com>",
+      "messages": [],
+      "total_additions": 0,
+      "total_deletions": 0,
+      "accepted_lines": 35,
+      "overriden_lines": 0
+    },
+    "ddff5bfae157ec3d": {
+      "agent_id": {
+        "tool": "trae",
+        "id": "6b1a78a56ce5b36a5ce212f4",
+        "model": "unknown"
+      },
+      "human_author": "Jiao <liujiao@cmhi.chinamobile.com>",
+      "messages": [],
+      "total_additions": 0,
+      "total_deletions": 0,
+      "accepted_lines": 143,
+      "overriden_lines": 0
+    },
+    "e86933ad8403d940": {
+      "agent_id": {
+        "tool": "trae",
+        "id": "6acef816f9e87c4613dc730f",
+        "model": "unknown"
+      },
+      "human_author": "Jiao <liujiao@cmhi.chinamobile.com>",
+      "messages": [],
+      "total_additions": 0,
+      "total_deletions": 0,
+      "accepted_lines": 148,
+      "overriden_lines": 0
+    }
+  },
+  "commit_stats": {
+    "git_diff_added_lines": 644,
+    "git_diff_deleted_lines": 143,
+    "ai_additions": 0,
+    "ai_accepted": 0,
+    "BYMC": 640,
+    "mixed_additions": 0,
+    "BYAC": 0,
+    "BYRC": 0,
+    "per_file": {
+      "dev/games/NIGHTPOST_PREVIEW.md": {
+        "BYMC": [
+          "7",
+          "11",
+          "15-16",
+          "34-36",
+          "38"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      },
+      "scripts/test-nightpost-homestead.mjs": {
+        "BYMC": [
+          "186-245"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      },
+      "scripts/test-nightpost.mjs": {
+        "BYMC": [
+          "9",
+          "320-322",
+          "337-346",
+          "348-349",
+          "747-750",
+          "752",
+          "769-808"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      },
+      "site/.vuepress/components/nightpost/app.mjs": {
+        "BYMC": [
+          "315"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      },
+      "site/.vuepress/components/nightpost/audio.mjs": {
+        "BYMC": [
+          "91-95"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      },
+      "site/.vuepress/components/nightpost/harbor-layout.mjs": {
+        "BYMC": [
+          "2",
+          "65",
+          "84",
+          "162",
+          "257",
+          "380-418",
+          "421-426",
+          "428",
+          "452-453",
+          "456",
+          "471",
+          "484-485",
+          "488",
+          "508-513",
+          "544",
+          "548-549",
+          "555-559",
+          "561-576",
+          "578",
+          "581",
+          "587",
+          "709",
+          "728-733",
+          "744-747",
+          "751",
+          "755",
+          "779",
+          "791",
+          "801",
+          "809",
+          "923-926",
+          "978",
+          "1070",
+          "1087-1118",
+          "1128-1137",
+          "1144-1145",
+          "1148",
+          "1150",
+          "1168",
+          "1174",
+          "1182-1185",
+          "1187-1197",
+          "1199-1237",
+          "1239",
+          "1241",
+          "1260",
+          "1353"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      },
+      "site/.vuepress/components/nightpost/harbor-markup.mjs": {
+        "BYMC": [
+          "62",
+          "73",
+          "76-83"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      },
+      "site/.vuepress/components/nightpost/harbor-world.mjs": {
+        "BYMC": [
+          "9-11",
+          "44-46",
+          "59",
+          "215",
+          "318"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      },
+      "site/.vuepress/components/nightpost/harbor.mjs": {
+        "BYMC": [
+          "7",
+          "461",
+          "759",
+          "776",
+          "998",
+          "1008-1009",
+          "1015-1021",
+          "1027",
+          "1084",
+          "1108-1111"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      },
+      "site/.vuepress/components/nightpost/homestead-rules.mjs": {
+        "BYMC": [
+          "262-263",
+          "269-330",
+          "342-343",
+          "355-356",
+          "360-361",
+          "363",
+          "366-373",
+          "379",
+          "382",
+          "384",
+          "391-395"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      },
+      "site/.vuepress/components/nightpost/homestead-scene.mjs": {
+        "BYMC": [
+          "1",
+          "183-257",
+          "261",
+          "313",
+          "316",
+          "319",
+          "321",
+          "324-325",
+          "327-328",
+          "331",
+          "357-358"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      },
+      "site/.vuepress/components/nightpost/style.css": {
+        "BYMC": [
+          "454-470",
+          "472",
+          "478",
+          "526",
+          "889",
+          "908-957"
+        ],
+        "BYAC": [],
+        "BYRC": []
+      }
+    }
+  },
+  "commit_timestamp": 1797384913,
+  "requirement_id": ""
+}
